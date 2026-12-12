@@ -17,10 +17,10 @@ public partial class MainWindow
     #region Reference Panels
 
     /// <summary>
-    /// Populates the PETSCII Reference panel with three groups of character cells:
-    /// printable (32-127), graphics SET 1 (96-127 overlap shown separately via description),
-    /// and graphics SET 2/3 (160-223). Each cell shows the Pet Me 64 glyph + CHR$() code
-    /// and inserts the character when clicked.
+    /// Populates the PETSCII Reference panel with one row per PETSCII code (0-255). Each row
+    /// shows the code's glyph (or control-code chip) in the default "upper case/graphics"
+    /// character set, the same code in the "lower/upper case" set (Lower Case Mode), and its
+    /// CHR$() value; clicking a row inserts the character.
     /// </summary>
     private void BuildPetsciiTable()
     {
@@ -35,14 +35,12 @@ public partial class MainWindow
         var labelFg  = R("ThemePanelHeaderFg");
         var glyphFg  = R("ThemePetsciiGlyphFg");
         var hoverBg  = R("ThemePetsciiRowHoverBg");
-        var rowBg0   = R("ThemePetsciiRowEvenBg");
-        var rowBg1   = R("ThemePetsciiRowOddBg");
+        var rowBg    = R("ThemePetsciiRowEvenBg");
         var sepBrush = R("ThemePetsciiSeparator");
         var hdrBg    = R("ThemePetsciiHeaderBg");
         var codeFg   = R("ThemePetsciiCodeFg");
-        var noteBg   = R("ThemePetsciiNoteBg");
 
-        // null label = printable glyph; "" = undefined (no PRINT element); other = control chip label
+        // null label = printable glyph; "" = undefined (nothing shown); other = control chip label
         var controlLabels = new Dictionary<int, string>
         {
             [0]  = "", [1]  = "", [2]  = "", [3]  = "", [4]  = "",
@@ -95,72 +93,80 @@ public partial class MainWindow
             [158] = "YEL",
             [159] = "CYN",
             [160] = "SPACE",
+            [224] = "SPACE",  // same as 160
         };
 
-        Border MakeRow(FrameworkElement? printElem, string codeText, Brush bg, bool clickable, int code)
+        // Pet Me 64 holds the C64's two character sets as two Private Use Area pages, each
+        // indexed by screen code: U+E000 is "upper case/graphics" (the power-on default) and
+        // U+E100 is "lower/upper case". Control codes behave the same in either set.
+        const int upperGfxPage   = 0xE000;
+        const int lowerUpperPage = 0xE100;
+
+        Grid MakeGrid()
         {
             var grid = new Grid();
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(42) });
+            return grid;
+        }
 
-            if (printElem != null)
+        // Returns null for an undefined code (nothing to show in either column).
+        FrameworkElement? MakeCell(int code, int glyphPage)
+        {
+            if (controlLabels.TryGetValue(code, out string? label))
             {
-                Grid.SetColumn(printElem, 0);
-                grid.Children.Add(printElem);
+                if (string.IsNullOrEmpty(label)) return null;
+
+                return new Border
+                {
+                    Background = labelBg,
+                    CornerRadius = new CornerRadius(2),
+                    Padding = new Thickness(4, 1, 4, 1),
+                    HorizontalAlignment = HorizontalAlignment.Left,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(6, 2, 4, 2),
+                    Child = new TextBlock
+                    {
+                        Text = label,
+                        Foreground = labelFg,
+                        FontFamily = segoeUi,
+                        FontSize = 9,
+                        FontWeight = FontWeights.SemiBold,
+                        TextWrapping = TextWrapping.Wrap
+                    }
+                };
             }
 
-            var codeBlock = new TextBlock
+            byte sc = PetsciiScreenCodeMap.ToScreenCode((byte)code);
+            return new TextBlock
             {
-                Text = codeText,
-                FontFamily = segoeUi,
-                FontSize = 10,
-                Foreground = codeFg,
-                HorizontalAlignment = HorizontalAlignment.Right,
+                Text = ((char)(glyphPage + sc)).ToString(),
+                FontFamily = petMe64,
+                FontSize = 14,
+                Foreground = glyphFg,
+                HorizontalAlignment = HorizontalAlignment.Left,
                 VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(0, 0, 8, 0)
+                Margin = new Thickness(6, 2, 4, 2)
             };
-            Grid.SetColumn(codeBlock, 1);
-            grid.Children.Add(codeBlock);
+        }
 
-            var border = new Border
-            {
-                Background = bg,
-                BorderBrush = sepBrush,
-                BorderThickness = new Thickness(0, 0, 0, 1),
-                MinHeight = 24,
-                Child = grid
-            };
-
-            if (clickable)
-            {
-                border.Cursor = Cursors.Hand;
-                border.MouseLeftButtonDown += (_, _) => InsertSpecialChar((char)code);
-                border.MouseEnter += (_, _) => border.Background = hoverBg;
-                border.MouseLeave += (_, _) => border.Background = bg;
-            }
-
-            return border;
+        TextBlock MakeHeader(string text, int column, HorizontalAlignment alignment, Thickness margin)
+        {
+            var header = new TextBlock { Text = text, FontFamily = segoeUi, FontSize = 10,
+                FontWeight = FontWeights.Bold, Foreground = labelFg,
+                HorizontalAlignment = alignment,
+                VerticalAlignment = VerticalAlignment.Center, Margin = margin };
+            Grid.SetColumn(header, column);
+            return header;
         }
 
         // Header row
-        var hdrGrid = new Grid();
-        hdrGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        hdrGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(42) });
+        var hdrGrid = MakeGrid();
         hdrGrid.Background = labelBg;
-
-        var hdrPrint = new TextBlock { Text = "PRINT", FontFamily = segoeUi, FontSize = 10,
-            FontWeight = FontWeights.Bold, Foreground = labelFg,
-            HorizontalAlignment = HorizontalAlignment.Left,
-            VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
-        Grid.SetColumn(hdrPrint, 0);
-        hdrGrid.Children.Add(hdrPrint);
-
-        var hdrChrs = new TextBlock { Text = "CHR$", FontFamily = segoeUi, FontSize = 10,
-            FontWeight = FontWeights.Bold, Foreground = labelFg,
-            HorizontalAlignment = HorizontalAlignment.Right,
-            VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
-        Grid.SetColumn(hdrChrs, 1);
-        hdrGrid.Children.Add(hdrChrs);
+        hdrGrid.Children.Add(MakeHeader("Upper/Gfx",   0, HorizontalAlignment.Left,  new Thickness(8, 0, 0, 0)));
+        hdrGrid.Children.Add(MakeHeader("Lower/Upper", 1, HorizontalAlignment.Left,  new Thickness(8, 0, 0, 0)));
+        hdrGrid.Children.Add(MakeHeader("CHR$",        2, HorizontalAlignment.Right, new Thickness(0, 0, 8, 0)));
 
         PetsciiTablePanel.Children.Add(new Border
         {
@@ -171,90 +177,49 @@ public partial class MainWindow
             Child = hdrGrid
         });
 
-        // Data rows 0–191
-        int rowIdx = 0;
-
-        for (int code = 0; code <= 191; code++)
+        // Data rows 0-255
+        for (int code = 0; code <= 255; code++)
         {
-            Brush bg = (rowIdx++ % 2 == 0) ? rowBg0 : rowBg0;
-            FrameworkElement? printElem;
-            bool clickable;
+            var grid = MakeGrid();
 
-            if (controlLabels.TryGetValue(code, out string? label))
+            var upperCell = MakeCell(code, upperGfxPage);
+            if (upperCell != null) { Grid.SetColumn(upperCell, 0); grid.Children.Add(upperCell); }
+
+            var lowerCell = MakeCell(code, lowerUpperPage);
+            if (lowerCell != null) { Grid.SetColumn(lowerCell, 1); grid.Children.Add(lowerCell); }
+
+            var codeBlock = new TextBlock
             {
-                if (string.IsNullOrEmpty(label))
-                {
-                    printElem = null;
-                    clickable = false;
-                }
-                else
-                {
-                    printElem = new Border
-                    {
-                        Background = labelBg,
-                        CornerRadius = new CornerRadius(2),
-                        Padding = new Thickness(4, 1, 4, 1),
-                        HorizontalAlignment = HorizontalAlignment.Left,
-                        VerticalAlignment = VerticalAlignment.Center,
-                        Margin = new Thickness(6, 2, 4, 2),
-                        Child = new TextBlock
-                        {
-                            Text = label,
-                            Foreground = labelFg,
-                            FontFamily = segoeUi,
-                            FontSize = 9,
-                            FontWeight = FontWeights.SemiBold
-                        }
-                    };
+                Text = code.ToString(),
+                FontFamily = segoeUi,
+                FontSize = 10,
+                Foreground = codeFg,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 8, 0)
+            };
+            Grid.SetColumn(codeBlock, 2);
+            grid.Children.Add(codeBlock);
 
-                    clickable = true;
-                }
-            }
-            else
+            var border = new Border
             {
-                byte sc = PetsciiScreenCodeMap.ToScreenCode((byte)code);
-                string glyph = ((char)(0xE000 + sc)).ToString();
-
-                printElem = new TextBlock
-                {
-                    Text = glyph,
-                    FontFamily = petMe64,
-                    FontSize = 14,
-                    Foreground = glyphFg,
-                    HorizontalAlignment = HorizontalAlignment.Left,
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Margin = new Thickness(6, 2, 4, 2)
-                };
-
-                clickable = true;
-            }
-
-            PetsciiTablePanel.Children.Add(MakeRow(printElem, code.ToString(), bg, clickable, code));
-        }
-
-        // Footer notes for codes 192–255
-        foreach (var note in new[]
-        {
-            "192–223: same as 96–127",
-            "224–254: same as 160–190",
-            "255: same as 126"
-        })
-        {
-            PetsciiTablePanel.Children.Add(new Border
-            {
-                Background = noteBg,
+                Background = rowBg,
                 BorderBrush = sepBrush,
                 BorderThickness = new Thickness(0, 0, 0, 1),
-                Child = new TextBlock
-                {
-                    Text = note,
-                    FontFamily = segoeUi,
-                    FontSize = 9,
-                    Foreground = codeFg,
-                    Margin = new Thickness(6, 3, 4, 3),
-                    TextWrapping = TextWrapping.Wrap
-                }
-            });
+                MinHeight = 24,
+                Child = grid
+            };
+
+            if (upperCell != null)
+            {
+                int insertCode = code;
+                border.Cursor = Cursors.Hand;
+                border.MouseLeftButtonDown += (_, _) => InsertSpecialChar((char)insertCode);
+                border.MouseEnter += (_, _) => border.Background = hoverBg;
+                border.MouseLeave += (_, _) => border.Background = rowBg;
+            }
+
+            PetsciiTablePanel.Children.Add(border);
         }
     }
 

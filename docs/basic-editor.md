@@ -28,7 +28,7 @@ The C64 keyboard has two charsets: the default, where unshifted letters type as 
 
 ## The PETSCII Reference panel
 
-Open the PETSCII Reference panel from the right activity bar to browse every PETSCII control character, the sixteen color codes, and the function-key codes. Clicking an entry inserts it at the cursor, and hovering over one shows its name and PETSCII value. The **Quick Keys** panel next to it offers the same set of characters as keyboard shortcuts (Ctrl+1 through Ctrl+8 for screen controls, Ctrl+Shift+1 through Ctrl+Shift+Alt+8 for colors, Shift+F1 through Shift+F8 for function keys) and as clickable buttons, for whichever workflow you prefer.
+Open the PETSCII Reference panel from the right activity bar to browse all 256 PETSCII codes (0-255), including every control character, the sixteen color codes, and the function-key codes. Each row shows the code's character in both C64 character sets: **Upper/Gfx** (the default upper case and graphics set) and **Lower/Upper** (the set used in Lower Case Mode). Clicking an entry inserts it at the cursor, and hovering over one shows its name and PETSCII value. The **Quick Keys** panel next to it offers the same set of characters as keyboard shortcuts (Ctrl+1 through Ctrl+8 for screen controls, Ctrl+Shift+1 through Ctrl+Shift+Alt+8 for colors, Shift+F1 through Shift+F8 for function keys) and as clickable buttons, for whichever workflow you prefer.
 
 ## Line numbers
 
