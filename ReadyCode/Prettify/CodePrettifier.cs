@@ -91,9 +91,9 @@ public static class CodePrettifier
         {
             var (lineNum, code) = CodeMinifier.SplitBasicLine(line);
             if (lineNum == null) { result.Add(line); continue; }
-            string transformed = TransformOutsideStrings(code,
+            string transformed = TransformBeforeRem(code, c => TransformOutsideStrings(c,
                 s => Regex.Replace(s, @"(?<![0-9])\.(\d)?",
-                    m => m.Groups[1].Success ? "0." + m.Groups[1].Value : "0"));
+                    m => m.Groups[1].Success ? "0." + m.Groups[1].Value : "0")));
             result.Add(lineNum + " " + transformed);
         }
         return JoinLines(result);
@@ -110,7 +110,7 @@ public static class CodePrettifier
         {
             var (lineNum, code) = CodeMinifier.SplitBasicLine(line);
             if (lineNum == null) { result.Add(line); continue; }
-            string transformed = TransformOutsideStrings(code, ExpandENotation);
+            string transformed = TransformBeforeRem(code, c => TransformOutsideStrings(c, ExpandENotation));
             result.Add(lineNum + " " + transformed);
         }
         return JoinLines(result);
@@ -130,7 +130,7 @@ public static class CodePrettifier
             var (lineNum, code) = CodeMinifier.SplitBasicLine(line);
             if (lineNum == null) { result.Add(line); continue; }
 
-            string updatedCode = ProcessStatements(code, forStack);
+            string updatedCode = TransformBeforeRem(code, c => ProcessStatements(c, forStack));
             result.Add(lineNum + " " + updatedCode);
         }
         return JoinLines(result);
@@ -184,7 +184,7 @@ public static class CodePrettifier
         {
             int newNum     = mapping.TryGetValue(oldNum, out int mapped) ? mapped : oldNum;
             string numStr  = padding > 0 ? newNum.ToString().PadLeft(padding, '0') : newNum.ToString();
-            string updated = UpdateLineReferences(code, mapping);
+            string updated = TransformBeforeRem(code, c => UpdateLineReferences(c, mapping));
             result.Add($"{numStr} {updated}");
         }
         return JoinLines(result);
@@ -461,6 +461,15 @@ public static class CodePrettifier
 
             return ((long)value).ToString();
         }, RegexOptions.IgnoreCase);
+    }
+
+    // Applies transform only to the code before a top-level REM, copying the REM and its comment
+    // text through verbatim - a comment is never code, so no pass may rewrite it (e.g. ".1" in
+    // "REM ABC.123" must not become "0.1", and "REM X:NEXT" must not gain a NEXT variable).
+    private static string TransformBeforeRem(string code, Func<string, string> transform)
+    {
+        int remStart = BasicDiagnostics.FindTopLevelRemStart(code);
+        return transform(code[..remStart]) + code[remStart..];
     }
 
     private static string TransformOutsideStrings(string code, Func<string, string> transform) =>

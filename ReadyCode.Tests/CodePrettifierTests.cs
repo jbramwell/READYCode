@@ -88,6 +88,42 @@ public class CodePrettifierTests
     }
 
     [Fact]
+    public void ReplacePeriodWithZero_LeavesRemCommentUntouched()
+    {
+        Assert.Equal("10 REM ABC.1230", CodePrettifier.ReplacePeriodWithZero("10 REM ABC.1230"));
+        Assert.Equal("10 X=0.5:REM .5", CodePrettifier.ReplacePeriodWithZero("10 X=.5:REM .5"));
+    }
+
+    [Fact]
+    public void UseStandardNotation_LeavesRemCommentUntouched()
+    {
+        Assert.Equal("10 X=100:REM 1E2", CodePrettifier.UseStandardNotation("10 X=1E2:REM 1E2"));
+    }
+
+    [Fact]
+    public void AddNextVariables_IgnoresNextInsideRemComment()
+    {
+        string source = "10 FOR I=1 TO 3\n20 REM DONE:NEXT\n30 NEXT";
+        Assert.Equal("10 FOR I=1 TO 3\n20 REM DONE:NEXT\n30 NEXT I", CodePrettifier.AddNextVariables(source));
+    }
+
+    [Fact]
+    public void RenumberLines_LeavesRemCommentUntouched()
+    {
+        string source = "5 GOTO 7:REM GOTO 7\n7 END";
+        Assert.Equal("10 GOTO 20:REM GOTO 7\n20 END", CodePrettifier.RenumberLines(source, 10, 10, 0));
+    }
+
+    [Fact]
+    public void Prettify_LeavesRemCommentUntouched()
+    {
+        string result = CodePrettifier.Prettify("10 REM ABC.1230\n20 PRINT \"HELLO\"",
+            addWhitespace: true, replacePeriodWithZero: true, useStandardNotation: true,
+            addNextVariables: true, renumberLines: true, lineNumberPadding: 4);
+        Assert.Equal("0010 REM ABC.1230\n0020 PRINT \"HELLO\"", result);
+    }
+
+    [Fact]
     public void AddWhitespace_RemContentCopiedVerbatim()
     {
         // Everything after REM is copied as-is; embedded keywords like AND get no spaces.
