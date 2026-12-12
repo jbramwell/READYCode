@@ -261,12 +261,54 @@ public class TokenizerTests
         Assert.Equal([(byte)'A', (byte)'B', (byte)'C'], bytes);
     }
 
+    // ── DATA statements ───────────────────────────────────────────────────────
+
+    [Fact]
+    public void ConvertToPrg_DataContentIsNotTokenized()
+    {
+        // The C64 does not tokenize after DATA: "-" must stay $2D, not the minus token $AB,
+        // or READ fails with ?SYNTAX ERROR.
+        byte[] expected = [0x83, 0x20, 0x35, 0x2C, 0x2D, 0x31];
+        Assert.Equal(expected, LineTokens("10 DATA 5,-1"));
+    }
+
+    [Fact]
+    public void ConvertToPrg_DataEndsAtColonAndTokenizingResumes()
+    {
+        // TO and AND inside DATA stay raw text; after ':' PRINT and "-" are tokenized again.
+        byte[] expected =
+        [
+            0x83, 0x20,                                     // DATA, space
+            0x54, 0x4F, 0x2C, 0x41, 0x4E, 0x44, 0x59,       // TO,ANDY (raw)
+            0x3A,                                           // :
+            0x99, 0x20, 0x31, 0xAB, 0x32,                   // PRINT 1-2 (minus tokenized)
+        ];
+        Assert.Equal(expected, LineTokens("20 DATA TO,ANDY:PRINT 1-2"));
+    }
+
+    [Fact]
+    public void ConvertToPrg_MinusOutsideDataIsStillTokenized()
+    {
+        byte[] expected = [0x41, 0xB2, 0x35, 0xAB, 0x31];
+        Assert.Equal(expected, LineTokens("30 A=5-1"));
+    }
+
     #endregion
 
     #region Private Methods
 
     private static byte[] Tokenize(string code) =>
         new BasicTokenizer().TokenizeLine(code).Tokens;
+
+    // Converts a single-line program to .prg and returns the bytes between the line
+    // number and the line's 0x00 terminator.
+    // Layout: [load addr (2)] [link (2)] [line number (2)] [tokens...] [0x00] [0x00 0x00]
+    private static byte[] LineTokens(string sourceLine)
+    {
+        byte[] prg = new PrgConverter().ConvertToPrg(sourceLine);
+        int end = Array.IndexOf(prg, (byte)0x00, 6);
+        return prg[6..end];
+    }
 
     #endregion
 }

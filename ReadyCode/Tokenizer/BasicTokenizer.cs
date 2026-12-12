@@ -40,6 +40,7 @@ public class BasicTokenizer
     #region Private Fields
 
     private static readonly byte _remToken = BasicTokens.TokenMap["REM"];
+    private static readonly byte _dataToken = BasicTokens.TokenMap["DATA"];
 
     #endregion
 
@@ -57,6 +58,11 @@ public class BasicTokenizer
         {
             var tokens = new List<byte>();
             int pos = 0;
+
+            // True between a DATA token and the next ':' outside quotes (or end of line).
+            // Like the C64 CRUNCH routine, keywords are not tokenized there, so e.g. the
+            // "-" in DATA 5,-1 stays $2D instead of becoming the minus token $AB.
+            bool inData = false;
 
             while (pos < line.Length)
             {
@@ -86,11 +92,14 @@ public class BasicTokenizer
                 // Greedy keyword scan — mirrors the C64 BASIC CRUNCH routine, including its
                 // keyboard shift-abbreviations (e.g. "Li" for LIST) and PRINT's "?" synonym.
                 // Try every keyword/abbreviation at the current position, keeping the longest match.
-                if (TryMatchKeywordOrAbbreviation(line, pos, out string keyword, out int matchedLength))
+                if (!inData && TryMatchKeywordOrAbbreviation(line, pos, out string keyword, out int matchedLength))
                 {
                     byte token = BasicTokens.TokenMap[keyword];
                     tokens.Add(token);
                     pos += matchedLength;
+
+                    if (token == _dataToken)
+                        inData = true;
 
                     // TAB( and SPC( bake the opening paren into the token's own display text on
                     // real hardware, so a literal "(" here must be swallowed, not re-emitted, or
@@ -121,6 +130,8 @@ public class BasicTokenizer
                     // once cast - for Pi specifically, that corrupts it into $78, the clubs
                     // card-suit graphic, instead of preserving Pi's own byte value.
                     char c = line[pos];
+                    if (c == ':')
+                        inData = false;
                     tokens.Add((byte)(c is >= 'a' and <= 'z' ? char.ToUpperInvariant(c) : c));
                     pos++;
                 }
