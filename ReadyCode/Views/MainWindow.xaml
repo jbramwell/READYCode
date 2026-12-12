@@ -1881,6 +1881,9 @@
         <KeyBinding Key="Z"
                 Modifiers="Alt"
                 Command="{Binding ViewWordWrapCommand}"/>
+        <KeyBinding Key="Return"
+                Modifiers="Alt+Shift"
+                Command="{Binding ViewFullScreenCommand}"/>
 
         <!-- C64U Menu - Load has no shortcut of its own (it used to be Ctrl+F5, freed up for Run
              Without Debugging below to eliminate the conflict). -->
@@ -2100,9 +2103,11 @@
     </Window.InputBindings>
 
     <DockPanel>
-        <!-- Menu Bar -->
-        <Menu DockPanel.Dock="Top"
-                Background="{DynamicResource ThemeMenuBg}"
+        <!-- Menu Bar (plus the "Full Screen" exit button shown beside it while in full screen) -->
+        <StackPanel DockPanel.Dock="Top"
+                Orientation="Horizontal"
+                Background="{DynamicResource ThemeMenuBg}">
+        <Menu Background="{DynamicResource ThemeMenuBg}"
                 Foreground="{DynamicResource ThemeMenuFg}"
                 Height="28">
 
@@ -2303,6 +2308,15 @@
             </MenuItem>
 
             <MenuItem Header="_View">
+                <MenuItem Header="F_ull Screen"
+                          Command="{Binding ViewFullScreenCommand}"
+                          InputGestureText="Shift+Alt+Enter">
+                    <MenuItem.Icon>
+                        <TextBlock Text="&#xE740;"
+                                Style="{StaticResource MenuItemIconText}"/>
+                    </MenuItem.Icon>
+                </MenuItem>
+                <Separator/>
                 <MenuItem Header="_Column Guide"
                           IsCheckable="True"
                           IsChecked="{Binding ViewModel.ShowColumnGuide, Mode=TwoWay}"/>
@@ -2500,6 +2514,48 @@
             </MenuItem>
 
         </Menu>
+
+        <!-- Only visible in full screen mode - clicking it exits full screen (same as
+             View > Full Screen / Shift+Alt+Enter). -->
+        <Button x:Name="ExitFullScreenButton"
+                Command="{Binding ViewFullScreenCommand}"
+                Visibility="{Binding ViewModel.IsFullScreen, Converter={StaticResource BoolToVisibility}}"
+                ToolTip="Exit Full Screen (Shift+Alt+Enter)"
+                Foreground="{DynamicResource ThemeMenuFg}"
+                Cursor="Hand"
+                Margin="6,2,0,2"
+                VerticalAlignment="Center"
+                Focusable="False">
+            <Button.Template>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Root"
+                            Background="Transparent"
+                            BorderBrush="{DynamicResource ThemeActivityBarIndicator}"
+                            BorderThickness="1"
+                            CornerRadius="4"
+                            Padding="6,2">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE740;"
+                                    Style="{StaticResource MenuItemIconText}"
+                                    Foreground="{TemplateBinding Foreground}"
+                                    Margin="0,0,5,0"/>
+                            <TextBlock Text="Full Screen"
+                                    Foreground="{TemplateBinding Foreground}"
+                                    VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver"
+                                Value="True">
+                            <Setter TargetName="Root"
+                                    Property="Background"
+                                    Value="{DynamicResource ThemeMenuItemHoverBg}"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Button.Template>
+        </Button>
+        </StackPanel>
 
         <!-- Status Bar -->
         <StatusBar DockPanel.Dock="Bottom"

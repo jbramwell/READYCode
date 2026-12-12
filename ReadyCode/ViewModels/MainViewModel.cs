@@ -44,6 +44,7 @@ public class MainViewModel : INotifyPropertyChanged
     private StatusType _statusType = StatusType.Info;
     private bool _isLeftPanelOpen;
     private bool _isRightPanelOpen;
+    private bool _isFullScreen;
     private ObservableCollection<FileTreeItem> _folderItems = new();
     private string _explorerTitle = "EXPLORER";
     private ObservableCollection<C64UFileItem> _c64uFileItems = new();
@@ -265,6 +266,16 @@ public class MainViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(IsDebugPanelActive));
             Settings.Save();
         }
+    }
+
+    /// <summary>
+    /// Gets or sets whether the main window is in full screen mode (maximized over the taskbar,
+    /// with the side and bottom panels hidden). Session-only - never persisted to settings.
+    /// </summary>
+    public bool IsFullScreen
+    {
+        get => _isFullScreen;
+        set { if (_isFullScreen == value) return; _isFullScreen = value; OnPropertyChanged(); }
     }
 
     /// <summary>

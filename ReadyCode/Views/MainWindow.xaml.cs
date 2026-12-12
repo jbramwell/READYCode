@@ -218,6 +218,7 @@ public partial class MainWindow : Window
         ViewWordWrapCommand         = new RelayCommand(_ => { ViewModel.WordWrap = !ViewModel.WordWrap; });
         ViewCodeStatisticsCommand   = new RelayCommand(_ => ShowCodeStatistics(), _ => HasNonEmptyActiveTab());
         ViewVariablesCommand        = new RelayCommand(_ => { ViewModel.ShowVariableExplorer = !ViewModel.ShowVariableExplorer; });
+        ViewFullScreenCommand       = new RelayCommand(_ => ToggleFullScreen());
 
         DebugToggleBreakpointCommand = new RelayCommand(_ => ToggleBreakpointAtCaret(),
             _ => ViewModel.ActiveTab is { Language: EditorLanguage.Basic });
@@ -546,6 +547,8 @@ public partial class MainWindow : Window
     public ICommand ViewCodeStatisticsCommand   { get; }
     /// <summary>Gets the command that toggles the Variable Explorer section.</summary>
     public ICommand ViewVariablesCommand        { get; }
+    /// <summary>Gets the command that toggles full screen mode on/off.</summary>
+    public ICommand ViewFullScreenCommand       { get; }
 
     // Debug (MainWindow-owned since it needs the caret's current line, unlike the session
     // lifecycle commands on MainViewModel)
@@ -568,6 +571,10 @@ public partial class MainWindow : Window
     /// <param name="e">The event data.</param>
     protected override void OnClosed(EventArgs e)
     {
+        // Leave full screen first so the window bounds/maximized state and the open panels saved
+        // below are the user's normal layout, not the temporary full screen one.
+        ExitFullScreen();
+
         var activeLeftPanel = LeftPanelToggles.FirstOrDefault(t => t.Toggle.IsChecked == true);
         ViewModel.Settings.IsLeftPanelOpen = activeLeftPanel.SettingsKey != null;
         if (activeLeftPanel.SettingsKey != null)
