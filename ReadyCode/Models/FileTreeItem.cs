@@ -7,6 +7,7 @@ using System.IO;
 using System.Runtime.CompilerServices;
 using System.Windows.Threading;
 using ReadyCode.C64U;
+using ReadyCode.Git;
 
 namespace ReadyCode.Models;
 
@@ -243,6 +244,63 @@ public class FileTreeItem : INotifyPropertyChanged
     }
 
     /// <summary>
+    /// Gets or sets the Git decorations every explorer item reads its <see cref="GitStatus"/>
+    /// from. Shared rather than stored per item because folder children are created lazily as
+    /// they're expanded - a new item picks up the current decoration without anyone having to
+    /// find it. Set by the main window after each <c>git status</c>, followed by
+    /// <see cref="RefreshGitStatus"/> on the loaded tree.
+    /// </summary>
+    public static GitDecorationMap GitDecorations { get; set; } = GitDecorationMap.Empty;
+
+    /// <summary>
+    /// Gets or sets whether ".git" entries are left out of the tree (see
+    /// <see cref="Settings.AppSettings.GitHideGitFolder"/>). Shared, like
+    /// <see cref="GitDecorations"/>, because children are listed lazily.
+    /// </summary>
+    public static bool HideGitFolders { get; set; } = true;
+
+    /// <summary>
+    /// Gets whether a file or folder is left out of the Explorer. A ".git" entry is usually a
+    /// folder, but in a worktree or submodule it's a file pointing elsewhere - both are hidden.
+    /// </summary>
+    /// <param name="path">The entry's full path.</param>
+    public static bool IsHiddenEntry(string path) =>
+        HideGitFolders && string.Equals(Path.GetFileName(path), ".git", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Gets this item's Git status for the explorer decoration - for a folder, the most important
+    /// status of anything inside it. Always <see cref="GitDisplayStatus.None"/> for entries inside
+    /// a disk image.
+    /// </summary>
+    public GitDisplayStatus GitStatus => IsVirtual ? GitDisplayStatus.None : GitDecorations.Get(FullPath, IsFolder);
+
+    /// <summary>
+    /// Gets the letter shown at the right of the item for its <see cref="GitStatus"/> - "M", "U"
+    /// and so on for a file, or a dot for a folder containing changes.
+    /// </summary>
+    public string GitLetter
+    {
+        get
+        {
+            var status = GitStatus;
+            if (status == GitDisplayStatus.None) return string.Empty;
+            return IsFolder ? "•" : GitFileChange.LetterFor(status);
+        }
+    }
+
+    /// <summary>
+    /// Re-reads <see cref="GitStatus"/> from <see cref="GitDecorations"/> for this item and every
+    /// loaded item below it.
+    /// </summary>
+    public void RefreshGitStatus()
+    {
+        OnPropertyChanged(nameof(GitStatus));
+        OnPropertyChanged(nameof(GitLetter));
+        foreach (var child in Children)
+            child.RefreshGitStatus();
+    }
+
+    /// <summary>
     /// Gets or sets whether this item is currently being renamed inline.
     /// </summary>
     public bool IsRenaming
@@ -309,10 +367,12 @@ public class FileTreeItem : INotifyPropertyChanged
         {
             var desired = new List<FileTreeItem>();
             foreach (string dir in Directory.GetDirectories(FullPath)
+                                            .Where(d => !IsHiddenEntry(d))
                                             .OrderBy(d => Path.GetFileName(d), StringComparer.OrdinalIgnoreCase))
                 desired.Add(new FileTreeItem(dir, true));
 
             foreach (string file in Directory.GetFiles(FullPath)
+                                             .Where(f => !IsHiddenEntry(f))
                                              .OrderBy(f => Path.GetFileName(f), StringComparer.OrdinalIgnoreCase))
                 desired.Add(new FileTreeItem(file, false));
 

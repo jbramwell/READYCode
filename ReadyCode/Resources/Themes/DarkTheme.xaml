@@ -145,4 +145,12 @@
          #E7E7F3 (versus its pure-white editor bg). -->
     <SolidColorBrush x:Key="ThemeCompareLocationPaneBg" Color="#232430"/>
 
+    <!-- Source Control: file name colours and status letters in the Source Control panel and
+         Explorer (modified, added, untracked, deleted, merge conflict), as in VS Code -->
+    <SolidColorBrush x:Key="ThemeGitModified"   Color="#E2C08D"/>
+    <SolidColorBrush x:Key="ThemeGitAdded"      Color="#81B88B"/>
+    <SolidColorBrush x:Key="ThemeGitUntracked"  Color="#73C991"/>
+    <SolidColorBrush x:Key="ThemeGitDeleted"    Color="#C74E39"/>
+    <SolidColorBrush x:Key="ThemeGitConflict"   Color="#E4676B"/>
+
 </ResourceDictionary>

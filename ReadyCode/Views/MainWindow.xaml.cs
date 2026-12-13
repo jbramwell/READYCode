@@ -366,6 +366,10 @@ public partial class MainWindow : Window
         ApplyEditorAppearance();
         ViewModel.RefreshKeyboardLockStatus();
 
+        // Source Control's commands are bound in XAML, so they must exist before DataContext is set.
+        InitializeSourceControl();
+        InitializeExternalChangeDetection();
+
         // Set DataContext for binding
         DataContext = this;
 
@@ -759,6 +763,7 @@ public partial class MainWindow : Window
             ApplyCodeAnalysisSettings();
             UpdateScreenPositionStatus();
             ViewModel.RefreshMenuVisibility();
+            ReloadSourceControlSettings();
         }
     }
     #endregion

@@ -14,6 +14,31 @@ namespace ReadyCode.Models;
 /// Represents a single open editor tab, including its document content, file association,
 /// and the caret/scroll state to restore when the tab is reactivated.
 /// </summary>
+/// <summary>
+/// A file's last-write time and size, used to notice when it changes on disk.
+/// </summary>
+/// <param name="LastWriteTimeUtc">When the file was last written.</param>
+/// <param name="Length">The file's size in bytes.</param>
+public readonly record struct DiskFileStamp(DateTime LastWriteTimeUtc, long Length)
+{
+    /// <summary>
+    /// Reads a file's stamp, or returns null if the file doesn't exist or can't be read.
+    /// </summary>
+    /// <param name="path">The file's full path.</param>
+    public static DiskFileStamp? Read(string path)
+    {
+        try
+        {
+            var info = new System.IO.FileInfo(path);
+            return info.Exists ? new DiskFileStamp(info.LastWriteTimeUtc, info.Length) : null;
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return null;
+        }
+    }
+}
+
 public class EditorTab : INotifyPropertyChanged
 {
     #region Private Fields
@@ -165,6 +190,20 @@ public class EditorTab : INotifyPropertyChanged
     /// differences. Meaningless unless <see cref="IsCompareMode"/> is true.
     /// </summary>
     public bool CompareIgnoreWhitespace { get; set; }
+
+    /// <summary>
+    /// Gets or sets which Source Control change this compare tab shows ("Staged" or "Changes",
+    /// plus the file's path), or null for a tab that isn't a Git diff. Lets clicking the same
+    /// change again bring this tab back, refreshed, instead of opening a duplicate.
+    /// </summary>
+    public string? GitDiffKey { get; set; }
+
+    /// <summary>
+    /// Gets or sets the file's last-write time and size when this tab last read or wrote it, or
+    /// null for a tab with no file. A file whose stamp no longer matches was changed by
+    /// something else - another program, or a Git command.
+    /// </summary>
+    public DiskFileStamp? DiskStamp { get; set; }
 
     /// <summary>
     /// Gets the display file name, falling back to <see cref="DisplayName"/> or "Untitled"

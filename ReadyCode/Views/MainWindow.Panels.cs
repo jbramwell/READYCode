@@ -29,6 +29,7 @@ public partial class MainWindow
         (ExplorerToggle, ExplorerPanel, "Explorer"),
         (C64UToggle,     C64UPanel,     "C64U"),
         (SearchToggle,   SearchPanel,   "Search"),
+        (SourceControlToggle, SourceControlPanel, "SourceControl"),
     };
 
     private void ActivateLeftPanel(ToggleButton toggle, Grid panel, string settingsKey)

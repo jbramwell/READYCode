@@ -265,7 +265,8 @@ public class AppSettings
     public string ActiveRightPanel { get; set; } = "QuickKeys";
 
     /// <summary>
-    /// Remembers which left-panel tab was last active: "Explorer" or "C64U".
+    /// Remembers which left-panel tab was last active: "Explorer", "C64U", "Search" or
+    /// "SourceControl".
     /// </summary>
     public string ActiveLeftPanel { get; set; } = "Explorer";
 
@@ -274,6 +275,47 @@ public class AppSettings
     /// from that location next time.
     /// </summary>
     public string LastFolderPath { get; set; } = "";
+
+    /// <summary>
+    /// When true, READYCode shows Git information for the open folder: the Source Control
+    /// panel, the branch in the status bar, and change markers in the Explorer.
+    /// </summary>
+    public bool GitEnabled { get; set; } = true;
+
+    /// <summary>
+    /// The full path to git.exe, or empty to find it automatically (on PATH, then in the
+    /// standard Git for Windows install folders).
+    /// </summary>
+    public string GitExecutablePath { get; set; } = "";
+
+    /// <summary>
+    /// When true, discarding changes in the Source Control panel asks for confirmation first.
+    /// </summary>
+    public bool GitConfirmDiscard { get; set; } = true;
+
+    /// <summary>
+    /// When true, committing first saves any open files in the repository that have unsaved
+    /// changes, so what's committed matches what's in the editor.
+    /// </summary>
+    public bool GitSaveBeforeCommit { get; set; } = true;
+
+    /// <summary>
+    /// When true, committing with nothing staged offers to stage every change and commit them
+    /// all, as VS Code's "smart commit" does.
+    /// </summary>
+    public bool GitSmartCommit { get; set; } = true;
+
+    /// <summary>
+    /// When true, the Explorer colors changed files and folders and shows a status letter
+    /// ("M", "U", ...) next to them.
+    /// </summary>
+    public bool GitShowExplorerDecorations { get; set; } = true;
+
+    /// <summary>
+    /// When true, the Explorer doesn't show ".git" folders (Git's own storage, which editing by
+    /// hand can damage). Applies whether or not source control is turned on.
+    /// </summary>
+    public bool GitHideGitFolder { get; set; } = true;
 
     /// <summary>
     /// URL of the READYCode GitHub repository, opened by Help &gt; Visit READYCode on GitHub.

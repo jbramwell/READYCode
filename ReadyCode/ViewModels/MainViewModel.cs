@@ -45,6 +45,14 @@ public class MainViewModel : INotifyPropertyChanged
     private bool _isLeftPanelOpen;
     private bool _isRightPanelOpen;
     private bool _isFullScreen;
+    private bool _isGitAvailable;
+    private bool _isGitRepository;
+    private string _gitBranchText = string.Empty;
+    private string _gitSyncText = string.Empty;
+    private int _gitChangeCount;
+    private string _gitPanelMessage = string.Empty;
+    private bool _isGitBusy;
+    private bool _canCancelGitOperation;
     private ObservableCollection<FileTreeItem> _folderItems = new();
     private string _explorerTitle = "EXPLORER";
     private ObservableCollection<C64UFileItem> _c64uFileItems = new();
@@ -277,6 +285,89 @@ public class MainViewModel : INotifyPropertyChanged
         get => _isFullScreen;
         set { if (_isFullScreen == value) return; _isFullScreen = value; OnPropertyChanged(); }
     }
+
+    /// <summary>
+    /// Gets or sets whether git.exe was found, so Git features can work at all.
+    /// </summary>
+    public bool IsGitAvailable
+    {
+        get => _isGitAvailable;
+        set { if (_isGitAvailable == value) return; _isGitAvailable = value; OnPropertyChanged(); }
+    }
+
+    /// <summary>
+    /// Gets or sets whether the open folder is inside a Git repository.
+    /// </summary>
+    public bool IsGitRepository
+    {
+        get => _isGitRepository;
+        set { if (_isGitRepository == value) return; _isGitRepository = value; OnPropertyChanged(); }
+    }
+
+    /// <summary>
+    /// Gets or sets the branch shown in the status bar - the branch name (or a short commit ID
+    /// when HEAD is detached), with "*" when there are uncommitted changes.
+    /// </summary>
+    public string GitBranchText
+    {
+        get => _gitBranchText;
+        set { if (_gitBranchText == value) return; _gitBranchText = value; OnPropertyChanged(); }
+    }
+
+    /// <summary>
+    /// Gets or sets how far the branch is behind and ahead of its upstream ("↓1 ↑2"), or an empty
+    /// string when it's level or has no upstream.
+    /// </summary>
+    public string GitSyncText
+    {
+        get => _gitSyncText;
+        set { if (_gitSyncText == value) return; _gitSyncText = value; OnPropertyChanged(); }
+    }
+
+    /// <summary>
+    /// Gets or sets how many files have changes, shown as a badge on the Source Control button.
+    /// </summary>
+    public int GitChangeCount
+    {
+        get => _gitChangeCount;
+        set { if (_gitChangeCount == value) return; _gitChangeCount = value; OnPropertyChanged(); }
+    }
+
+    /// <summary>
+    /// Gets or sets the message shown in the Source Control panel instead of the change list - no
+    /// folder open, no repository, Git not installed - or an empty string when the list is shown.
+    /// </summary>
+    public string GitPanelMessage
+    {
+        get => _gitPanelMessage;
+        set { if (_gitPanelMessage == value) return; _gitPanelMessage = value; OnPropertyChanged(); }
+    }
+
+    /// <summary>
+    /// Gets or sets whether a Git command started from the Source Control panel is running, so
+    /// the panel's buttons are disabled until it finishes.
+    /// </summary>
+    public bool IsGitBusy
+    {
+        get => _isGitBusy;
+        set { if (_isGitBusy == value) return; _isGitBusy = value; OnPropertyChanged(); }
+    }
+
+    /// <summary>
+    /// Gets or sets whether the Git command running now (a fetch, pull or push) can be cancelled,
+    /// which shows a Cancel button in the status bar.
+    /// </summary>
+    public bool CanCancelGitOperation
+    {
+        get => _canCancelGitOperation;
+        set { if (_canCancelGitOperation == value) return; _canCancelGitOperation = value; OnPropertyChanged(); }
+    }
+
+    /// <summary>
+    /// Gets the sections of the Source Control panel (Merge Changes, Staged Changes, Changes) that
+    /// currently have files in them.
+    /// </summary>
+    public ObservableCollection<GitChangeGroup> GitChangeGroups { get; } = [];
 
     /// <summary>
     /// Gets or sets whether the left panel (folder explorer) is open.
@@ -1080,10 +1171,12 @@ public class MainViewModel : INotifyPropertyChanged
         try
         {
             foreach (string dir in Directory.GetDirectories(folderPath)
+                                            .Where(d => !FileTreeItem.IsHiddenEntry(d))
                                             .OrderBy(d => Path.GetFileName(d), StringComparer.OrdinalIgnoreCase))
                 FolderItems.Add(new FileTreeItem(dir, true));
 
             foreach (string file in Directory.GetFiles(folderPath)
+                                             .Where(f => !FileTreeItem.IsHiddenEntry(f))
                                              .OrderBy(f => Path.GetFileName(f), StringComparer.OrdinalIgnoreCase))
                 FolderItems.Add(new FileTreeItem(file, false));
         }

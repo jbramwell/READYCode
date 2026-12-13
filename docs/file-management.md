@@ -17,6 +17,15 @@ Every open file gets its own tab, showing the file name and a dot when there are
 - The tab context menu offers Close, Close Others, Close to the Right, Close Saved (Ctrl+K U), and Close All (Ctrl+K W).
 - If enough tabs are open that they overflow the tab bar, a dropdown button appears to list and jump to any of them.
 
+### Files changed on disk
+
+If an open file is changed by another program, or by a Git command such as a pull or stash, READYCode notices when you switch back to it (and, in a Git repository, straight away):
+
+- A tab with no unsaved edits is reloaded with the new content.
+- A tab with unsaved edits asks whether to reload it. Choose **Yes** to reload and lose your edits, or **No** to keep your version. If you keep it, saving replaces the file on disk.
+
+A file that's deleted while open stays open, and saving it puts the file back.
+
 ## Drag and drop
 
 Within a tree, dragging an item onto a folder moves it there; dragging it onto a `.d64`/`.d81` disk

@@ -1,0 +1,457 @@
+// Copyright (c) 2026 Moonspace Labs, LLC
+// Licensed under the MIT License. See LICENSE in the project root for license information.
+
+using System.IO;
+using System.Text.RegularExpressions;
+
+namespace ReadyCode.Git;
+
+/// <summary>
+/// A Git repository on disk and the Git operations READYCode runs against it. Every path passed
+/// in or returned is relative to <see cref="Root"/> and uses forward slashes, as Git does.
+/// </summary>
+public sealed class GitRepository
+{
+    #region Public Fields
+
+    /// <summary>
+    /// How long fetch, pull and push may take. Longer than other commands: they talk to a server,
+    /// and may wait while the user signs in through Git Credential Manager.
+    /// </summary>
+    public static readonly TimeSpan NetworkTimeout = TimeSpan.FromMinutes(5);
+
+    #endregion
+
+    #region Constructors
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="GitRepository"/> class.
+    /// </summary>
+    /// <param name="runner">Runs git.exe.</param>
+    /// <param name="root">The repository's top-level folder.</param>
+    /// <param name="gitDirectory">The repository's .git folder.</param>
+    public GitRepository(GitRunner runner, string root, string gitDirectory)
+    {
+        Runner       = runner;
+        Root         = root;
+        GitDirectory = gitDirectory;
+    }
+
+    #endregion
+
+    #region Public Properties
+
+    /// <summary>Gets the runner used for every command.</summary>
+    public GitRunner Runner { get; }
+
+    /// <summary>Gets the repository's top-level folder (the one containing .git).</summary>
+    public string Root { get; }
+
+    /// <summary>Gets the repository's .git folder.</summary>
+    public string GitDirectory { get; }
+
+    #endregion
+
+    #region Public Methods
+
+    /// <summary>
+    /// Finds the repository that contains <paramref name="folder"/>, which may be the repository's
+    /// top-level folder or any folder inside it.
+    /// </summary>
+    /// <param name="runner">Runs git.exe.</param>
+    /// <param name="folder">The folder to look from.</param>
+    /// <param name="cancellationToken">Stops the lookup when cancelled.</param>
+    /// <returns>The repository, or null if <paramref name="folder"/> isn't inside one.</returns>
+    public static async Task<GitRepository?> DiscoverAsync(GitRunner runner, string folder, CancellationToken cancellationToken = default)
+    {
+        if (!Directory.Exists(folder)) return null;
+
+        var result = await runner.RunAsync(folder, ["rev-parse", "--show-toplevel", "--absolute-git-dir"],
+            cancellationToken: cancellationToken);
+        if (!result.Success)
+        {
+            // "Not a git repository" is an answer; "dubious ownership" means there is one, but
+            // Git won't open it until the user trusts the folder.
+            string? unsafePath = ParseUnsafeRepositoryPath(result.StdErr);
+            if (unsafePath != null) throw new GitUnsafeRepositoryException(unsafePath);
+            return null;
+        }
+
+        string[] lines = result.StdOut.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (lines.Length < 2) return null; // e.g. inside a .git folder, which has no work tree
+
+        return new GitRepository(runner, Path.GetFullPath(lines[0]), Path.GetFullPath(lines[1]));
+    }
+
+    /// <summary>
+    /// Creates a new, empty repository in <paramref name="folder"/>.
+    /// </summary>
+    /// <param name="runner">Runs git.exe.</param>
+    /// <param name="folder">The folder to turn into a repository.</param>
+    /// <param name="cancellationToken">Stops the command when cancelled.</param>
+    /// <returns>The new repository.</returns>
+    /// <exception cref="GitCommandException">Git couldn't create the repository.</exception>
+    /// <exception cref="GitUnsafeRepositoryException">The repository was created, but Git won't
+    /// open it because the folder belongs to a different Windows account.</exception>
+    public static async Task<GitRepository> InitAsync(GitRunner runner, string folder, CancellationToken cancellationToken = default)
+    {
+        var result = await runner.RunAsync(folder, ["init"], cancellationToken: cancellationToken);
+        ThrowIfFailed("init", result);
+        return await DiscoverAsync(runner, folder, cancellationToken)
+            ?? throw new GitCommandException("init", 0, "The repository was created but couldn't be opened.");
+    }
+
+    /// <summary>
+    /// Tells Git to open repositories in a folder that belongs to a different Windows account, by
+    /// adding it to the user's global <c>safe.directory</c> list.
+    /// </summary>
+    /// <param name="runner">Runs git.exe.</param>
+    /// <param name="repositoryPath">The folder, as <see cref="GitUnsafeRepositoryException.RepositoryPath"/> gives it.</param>
+    /// <param name="cancellationToken">Stops the command when cancelled.</param>
+    /// <exception cref="GitCommandException">Git couldn't update its configuration.</exception>
+    public static async Task TrustFolderAsync(GitRunner runner, string repositoryPath, CancellationToken cancellationToken = default)
+    {
+        // Run outside the folder: it doesn't need to be a repository Git will open for this.
+        var result = await runner.RunAsync(Path.GetTempPath(),
+            ["config", "--global", "--add", "safe.directory", repositoryPath], cancellationToken: cancellationToken);
+        ThrowIfFailed("config", result);
+    }
+
+    /// <summary>
+    /// Gets the repository folder from Git's "detected dubious ownership in repository at '...'"
+    /// error, or null if <paramref name="stdErr"/> is some other error.
+    /// </summary>
+    /// <param name="stdErr">What git.exe wrote to standard error.</param>
+    public static string? ParseUnsafeRepositoryPath(string stdErr)
+    {
+        var match = Regex.Match(stdErr, @"dubious ownership in repository at '(?<path>[^'\r\n]+)'");
+        return match.Success ? match.Groups["path"].Value : null;
+    }
+
+    /// <summary>
+    /// Converts a path Git reports into a full Windows path.
+    /// </summary>
+    /// <param name="relativePath">A path relative to <see cref="Root"/>, with forward slashes.</param>
+    public string ToFullPath(string relativePath) =>
+        Path.GetFullPath(Path.Combine(Root, relativePath.Replace('/', Path.DirectorySeparatorChar)));
+
+    /// <summary>
+    /// Converts a full Windows path into the form Git uses, or null if it's outside the repository.
+    /// </summary>
+    /// <param name="fullPath">A full path to a file or folder.</param>
+    public string? ToRelativePath(string fullPath)
+    {
+        string relative = Path.GetRelativePath(Root, Path.GetFullPath(fullPath));
+        if (relative == "." || relative.StartsWith("..", StringComparison.Ordinal) || Path.IsPathRooted(relative))
+            return null;
+        return relative.Replace(Path.DirectorySeparatorChar, '/');
+    }
+
+    /// <summary>
+    /// Gets the current branch and every changed, untracked or conflicted file.
+    /// </summary>
+    /// <param name="cancellationToken">Stops the command when cancelled.</param>
+    /// <exception cref="GitCommandException">Git couldn't read the status.</exception>
+    public async Task<GitStatusSnapshot> GetStatusAsync(CancellationToken cancellationToken = default)
+    {
+        var result = await Runner.RunAsync(Root,
+            ["status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all"],
+            cancellationToken: cancellationToken);
+        ThrowIfFailed("status", result);
+        return GitStatusParser.Parse(result.StdOut);
+    }
+
+    /// <summary>
+    /// Stages files for the next commit, including deletions and new files.
+    /// </summary>
+    /// <param name="paths">The files to stage.</param>
+    /// <param name="cancellationToken">Stops the command when cancelled.</param>
+    /// <exception cref="GitCommandException">Git couldn't stage the files.</exception>
+    public Task StageAsync(IEnumerable<string> paths, CancellationToken cancellationToken = default) =>
+        RunWithPathsAsync("add", ["add", "--all"], paths, cancellationToken);
+
+    /// <summary>
+    /// Removes files from the next commit, keeping the changes in the working tree.
+    /// </summary>
+    /// <param name="paths">The files to unstage. For a rename, pass both the old and new paths.</param>
+    /// <param name="isUnbornBranch">
+    /// Whether the branch has no commits yet - there's no HEAD to restore from then, so the files
+    /// are removed from the index instead.
+    /// </param>
+    /// <param name="cancellationToken">Stops the command when cancelled.</param>
+    /// <exception cref="GitCommandException">Git couldn't unstage the files.</exception>
+    public Task UnstageAsync(IEnumerable<string> paths, bool isUnbornBranch, CancellationToken cancellationToken = default) =>
+        isUnbornBranch
+            ? RunWithPathsAsync("rm", ["rm", "--cached", "--quiet", "-r", "--ignore-unmatch"], paths, cancellationToken)
+            : RunWithPathsAsync("restore", ["restore", "--staged"], paths, cancellationToken);
+
+    /// <summary>
+    /// Throws away the unstaged changes to tracked files, putting back what's staged (or, if
+    /// nothing is staged, what was last committed). Untracked files aren't touched - the caller
+    /// deletes those itself.
+    /// </summary>
+    /// <param name="paths">The tracked files to restore.</param>
+    /// <param name="cancellationToken">Stops the command when cancelled.</param>
+    /// <exception cref="GitCommandException">Git couldn't restore the files.</exception>
+    public Task DiscardAsync(IEnumerable<string> paths, CancellationToken cancellationToken = default) =>
+        RunWithPathsAsync("restore", ["restore", "--worktree"], paths, cancellationToken);
+
+    /// <summary>
+    /// Stashes the unstaged changes, including untracked files, and leaves what's staged in
+    /// place, ready to commit. Bring the changes back with <see cref="PopStashAsync"/>.
+    /// </summary>
+    /// <param name="cancellationToken">Stops the command when cancelled.</param>
+    /// <exception cref="GitCommandException">
+    /// Git couldn't stash - for example the branch has no commits yet.
+    /// </exception>
+    public async Task StashUnstagedAsync(CancellationToken cancellationToken = default)
+    {
+        // --keep-index stashes everything but puts the staged changes straight back, so only the
+        // unstaged ones go away. Stash passes Git its own ":/" pathspec, which the runner's
+        // literal-pathspec setting would break.
+        var result = await Runner.RunAsync(Root, ["--no-literal-pathspecs", "stash", "push", "--quiet", "--keep-index", "--include-untracked"],
+            cancellationToken: cancellationToken);
+        ThrowIfFailed("stash", result);
+    }
+
+    /// <summary>
+    /// Gets the files the most recent stash changes, including untracked files it holds, or an
+    /// empty list if there is no stash.
+    /// </summary>
+    /// <param name="cancellationToken">Stops the command when cancelled.</param>
+    public async Task<IReadOnlyList<string>> GetLatestStashPathsAsync(CancellationToken cancellationToken = default)
+    {
+        var result = await Runner.RunAsync(Root,
+            ["stash", "show", "--name-only", "--include-untracked", "-z", "stash@{0}"],
+            cancellationToken: cancellationToken);
+        return result.Success
+            ? result.StdOut.Split('\0', StringSplitOptions.RemoveEmptyEntries)
+            : [];
+    }
+
+    /// <summary>
+    /// Applies the most recent stash to the work tree and removes it from the stash list. If the
+    /// changes conflict with the work tree, Git keeps the stash and reports the conflict.
+    /// </summary>
+    /// <param name="cancellationToken">Stops the command when cancelled.</param>
+    /// <exception cref="GitCommandException">
+    /// There's no stash, or applying it conflicts with changes in the work tree.
+    /// </exception>
+    public async Task PopStashAsync(CancellationToken cancellationToken = default)
+    {
+        var result = await Runner.RunAsync(Root, ["--no-literal-pathspecs", "stash", "pop", "--quiet"], cancellationToken: cancellationToken);
+        ThrowIfFailed("stash", result);
+    }
+
+    /// <summary>
+    /// Commits what's staged.
+    /// </summary>
+    /// <param name="message">The commit message. Lines starting with # are kept.</param>
+    /// <param name="cancellationToken">Stops the command when cancelled.</param>
+    /// <exception cref="GitCommandException">
+    /// Git refused - for example nothing is staged, or no name and email are set up (see
+    /// <see cref="GitCommandException.IsMissingIdentity"/>).
+    /// </exception>
+    public Task CommitAsync(string message, CancellationToken cancellationToken = default) =>
+        CommitAsync(message, amend: false, cancellationToken);
+
+    /// <summary>
+    /// Commits what's staged, or replaces the last commit with one that also includes it.
+    /// </summary>
+    /// <param name="message">
+    /// The commit message. When amending, an empty message keeps the last commit's message.
+    /// </param>
+    /// <param name="amend">Whether to replace the last commit instead of adding a new one.</param>
+    /// <param name="cancellationToken">Stops the command when cancelled.</param>
+    /// <exception cref="GitCommandException">
+    /// Git refused - for example nothing is staged, there's no commit to amend, or no name and
+    /// email are set up (see <see cref="GitCommandException.IsMissingIdentity"/>).
+    /// </exception>
+    public async Task CommitAsync(string message, bool amend, CancellationToken cancellationToken = default)
+    {
+        List<string> args = ["commit", "--quiet", "--cleanup=whitespace"];
+        if (amend) args.Add("--amend");
+        bool keepMessage = amend && string.IsNullOrWhiteSpace(message);
+        if (keepMessage) args.Add("--no-edit");
+        else args.AddRange(["--file", "-"]);
+
+        var result = await Runner.RunAsync(Root, args, stdin: keepMessage ? null : message, cancellationToken: cancellationToken);
+        ThrowIfFailed("commit", result);
+    }
+
+    /// <summary>
+    /// Gets the names of the repository's remotes, such as <c>origin</c>.
+    /// </summary>
+    /// <param name="cancellationToken">Stops the command when cancelled.</param>
+    /// <exception cref="GitCommandException">Git couldn't list the remotes.</exception>
+    public async Task<IReadOnlyList<string>> GetRemotesAsync(CancellationToken cancellationToken = default)
+    {
+        var result = await Runner.RunAsync(Root, ["remote"], cancellationToken: cancellationToken);
+        ThrowIfFailed("remote", result);
+        return result.StdOut.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    }
+
+    /// <summary>
+    /// Gets a remote's URL, or null if there's no such remote.
+    /// </summary>
+    /// <param name="remote">The remote's name, such as <c>origin</c>.</param>
+    /// <param name="cancellationToken">Stops the command when cancelled.</param>
+    public async Task<string?> GetRemoteUrlAsync(string remote, CancellationToken cancellationToken = default)
+    {
+        var result = await Runner.RunAsync(Root, ["remote", "get-url", remote], cancellationToken: cancellationToken);
+        return result.Success ? result.StdOut.Trim() : null;
+    }
+
+    /// <summary>
+    /// Gets the branch a remote's HEAD points to - normally its default branch, such as
+    /// <c>main</c> - or null if Git doesn't know it (the clone didn't record it).
+    /// </summary>
+    /// <param name="remote">The remote's name, such as <c>origin</c>.</param>
+    /// <param name="cancellationToken">Stops the command when cancelled.</param>
+    public async Task<string?> GetRemoteDefaultBranchAsync(string remote, CancellationToken cancellationToken = default)
+    {
+        var result = await Runner.RunAsync(Root, ["symbolic-ref", "--quiet", "--short", $"refs/remotes/{remote}/HEAD"],
+            cancellationToken: cancellationToken);
+        string reference = result.StdOut.Trim();
+        return result.Success && reference.StartsWith(remote + "/", StringComparison.Ordinal)
+            ? reference[(remote.Length + 1)..]
+            : null;
+    }
+
+    /// <summary>
+    /// Gets the files that differ between two commits, as full paths.
+    /// </summary>
+    /// <param name="fromCommit">The older commit.</param>
+    /// <param name="toCommit">The newer commit.</param>
+    /// <param name="cancellationToken">Stops the command when cancelled.</param>
+    public async Task<IReadOnlyList<string>> GetChangedFilesAsync(string fromCommit, string toCommit, CancellationToken cancellationToken = default)
+    {
+        var result = await Runner.RunAsync(Root, ["diff", "--name-only", "-z", "--no-renames", fromCommit, toCommit],
+            cancellationToken: cancellationToken);
+        return result.Success
+            ? result.StdOut.Split('\0', StringSplitOptions.RemoveEmptyEntries).Select(ToFullPath).ToList()
+            : [];
+    }
+
+    /// <summary>
+    /// Downloads new commits and branches from the remotes without changing local files.
+    /// </summary>
+    /// <param name="cancellationToken">Stops the command when cancelled.</param>
+    /// <exception cref="GitCommandException">Git couldn't reach the remote, or was refused.</exception>
+    public async Task FetchAsync(CancellationToken cancellationToken = default)
+    {
+        var result = await Runner.RunAsync(Root, ["fetch", "--quiet", "--all", "--prune"],
+            timeout: NetworkTimeout, cancellationToken: cancellationToken);
+        ThrowIfFailed("fetch", result);
+    }
+
+    /// <summary>
+    /// Brings the current branch up to date with its upstream branch. Whether that merges or
+    /// rebases follows the user's own <c>pull.rebase</c> setting.
+    /// </summary>
+    /// <param name="cancellationToken">Stops the command when cancelled.</param>
+    /// <exception cref="GitCommandException">
+    /// Git couldn't reach the remote, the branch has no upstream, the changes conflict, or the
+    /// branches have diverged and Git wasn't told how to reconcile them.
+    /// </exception>
+    public async Task PullAsync(CancellationToken cancellationToken = default)
+    {
+        // --no-edit: a merge commit takes Git's default message instead of waiting for an editor.
+        var result = await Runner.RunAsync(Root, ["pull", "--quiet", "--no-edit"],
+            timeout: NetworkTimeout, cancellationToken: cancellationToken);
+        ThrowIfFailed("pull", result);
+    }
+
+    /// <summary>
+    /// Uploads the current branch's commits. A branch with no upstream yet is published: pushed
+    /// to <c>origin</c> (or the only remote) and set to track the new remote branch.
+    /// </summary>
+    /// <param name="branch">The current branch, from <see cref="GetStatusAsync"/>.</param>
+    /// <param name="cancellationToken">Stops the command when cancelled.</param>
+    /// <returns>The remote branch pushed to, such as <c>origin/main</c>.</returns>
+    /// <exception cref="GitCommandException">
+    /// There's no branch to push (detached HEAD, or no commits yet), no remote to push to, Git
+    /// couldn't reach the remote, or the remote has commits that need pulling first.
+    /// </exception>
+    public async Task<string> PushAsync(GitBranchInfo branch, CancellationToken cancellationToken = default)
+    {
+        if (branch.IsUnborn)
+            throw new GitCommandException("push", 0, "There's nothing to push yet. Make a commit first.");
+        if (branch.Head is not { } head)
+            throw new GitCommandException("push", 0, "HEAD isn't on a branch, so there's no branch to push. Switch to a branch first.");
+
+        if (branch.Upstream is { } upstream)
+        {
+            ThrowIfFailed("push", await Runner.RunAsync(Root, ["push", "--quiet"],
+                timeout: NetworkTimeout, cancellationToken: cancellationToken));
+            return upstream;
+        }
+
+        var remotes = await GetRemotesAsync(cancellationToken);
+        string remote = remotes.Contains("origin") ? "origin"
+            : remotes.Count == 1 ? remotes[0]
+            : throw new GitCommandException("push", 0, remotes.Count == 0
+                ? "This repository has no remote to push to. Add one with \"git remote add origin <url>\" in a terminal."
+                : $"The branch \"{head}\" isn't tracking a remote branch, and there are several remotes to choose from. Push it once from a terminal with \"git push -u <remote> {head}\".");
+
+        ThrowIfFailed("push", await Runner.RunAsync(Root, ["push", "--quiet", "--set-upstream", remote, head],
+            timeout: NetworkTimeout, cancellationToken: cancellationToken));
+        return $"{remote}/{head}";
+    }
+
+    /// <summary>
+    /// Gets a file's contents as of a commit, or as staged.
+    /// </summary>
+    /// <param name="revision">A commit such as <c>HEAD</c>, or an empty string for the staged version.</param>
+    /// <param name="path">The file's path relative to the repository root.</param>
+    /// <param name="cancellationToken">Stops the command when cancelled.</param>
+    /// <returns>The file's bytes, or null if it doesn't exist in that version.</returns>
+    public async Task<byte[]?> GetFileBytesAsync(string revision, string path, CancellationToken cancellationToken = default)
+    {
+        var (exitCode, stdOut, _) = await Runner.RunForBytesAsync(Root, ["show", $"{revision}:{path}"],
+            cancellationToken: cancellationToken);
+        return exitCode == 0 ? stdOut : null;
+    }
+
+    /// <summary>
+    /// Sets the name and email Git records as the author of new commits.
+    /// </summary>
+    /// <param name="name">The author name.</param>
+    /// <param name="email">The author email address.</param>
+    /// <param name="global">True to set them for every repository on this computer; false for this one only.</param>
+    /// <param name="cancellationToken">Stops the command when cancelled.</param>
+    /// <exception cref="GitCommandException">Git couldn't save the setting.</exception>
+    public async Task SetIdentityAsync(string name, string email, bool global, CancellationToken cancellationToken = default)
+    {
+        string scope = global ? "--global" : "--local";
+        ThrowIfFailed("config", await Runner.RunAsync(Root, ["config", scope, "user.name", name], cancellationToken: cancellationToken));
+        ThrowIfFailed("config", await Runner.RunAsync(Root, ["config", scope, "user.email", email], cancellationToken: cancellationToken));
+    }
+
+    #endregion
+
+    #region Private Methods
+
+    // Passes paths on standard input rather than the command line, so a long list can't hit the
+    // Windows command-line length limit. The runner turns on literal pathspecs, so a file named
+    // with * or [ isn't treated as a pattern.
+    private async Task RunWithPathsAsync(string command, string[] args, IEnumerable<string> paths, CancellationToken cancellationToken)
+    {
+        var list = paths.Distinct(StringComparer.Ordinal).ToList();
+        if (list.Count == 0) return;
+
+        var result = await Runner.RunAsync(Root,
+            [.. args, "--pathspec-from-file=-", "--pathspec-file-nul"],
+            stdin: string.Join('\0', list),
+            cancellationToken: cancellationToken);
+        ThrowIfFailed(command, result);
+    }
+
+    private static void ThrowIfFailed(string command, GitResult result)
+    {
+        if (!result.Success)
+            throw new GitCommandException(command, result.ExitCode, result.StdErr);
+    }
+
+    #endregion
+}

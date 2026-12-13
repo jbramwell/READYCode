@@ -21,6 +21,14 @@
 
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
+
+        <!-- Git branch icon (two commits joined by a branch line), used for the Source Control
+             activity bar button and the branch in the status bar. Drawn as a stroke. -->
+        <!-- Source Control section icons, on a 16x16 grid: a tray with an arrow dropping into it
+             (stash), and two stacked pages with + and - (open changes). -->
+        <Geometry x:Key="GitStashGeometry">M2,9 L2,14 L14,14 L14,9 M8,2 L8,10.5 M5,7.5 L8,10.5 L11,7.5</Geometry>
+        <Geometry x:Key="GitOpenChangesGeometry">M5,3.5 L5,1.5 L12,1.5 L14.5,4 L14.5,12 L12,12 M2,4 L9.5,4 L12,6.5 L12,14.5 L2,14.5 Z M7,7.25 L7,10.25 M5.5,8.75 L8.5,8.75 M5.5,12 L8.5,12</Geometry>
+        <Geometry x:Key="GitBranchGeometry">M4,4.8 L4,11.2 M12,6.8 C12,9.6 4,8.4 4,11.2 M5.8,3 A1.8,1.8 0 1 1 2.2,3 A1.8,1.8 0 1 1 5.8,3 M5.8,13 A1.8,1.8 0 1 1 2.2,13 A1.8,1.8 0 1 1 5.8,13 M13.8,5 A1.8,1.8 0 1 1 10.2,5 A1.8,1.8 0 1 1 13.8,5</Geometry>
         <converters:C64UMountedPathConverter x:Key="C64UMountedPathConverter"/>
         <converters:IntSumConverter x:Key="IntSumConverter"/>
         <converters:PendingCompareHighlightConverter x:Key="PendingCompareHighlightConverter"/>
@@ -1611,6 +1619,31 @@
                     Value="Center"/>
         </Style>
 
+        <!-- A drawn (Path) menu icon, sized and colored to match MenuItemIconText glyphs. -->
+        <Style x:Key="GitMenuIconPath"
+                TargetType="Path">
+            <Setter Property="Width"
+                    Value="13"/>
+            <Setter Property="Height"
+                    Value="13"/>
+            <Setter Property="Stretch"
+                    Value="Uniform"/>
+            <Setter Property="StrokeThickness"
+                    Value="1.1"/>
+            <Setter Property="StrokeLineJoin"
+                    Value="Round"/>
+            <Setter Property="StrokeStartLineCap"
+                    Value="Round"/>
+            <Setter Property="StrokeEndLineCap"
+                    Value="Round"/>
+            <Setter Property="HorizontalAlignment"
+                    Value="Center"/>
+            <Setter Property="VerticalAlignment"
+                    Value="Center"/>
+            <Setter Property="Stroke"
+                    Value="{Binding RelativeSource={RelativeSource AncestorType=MenuItem}, Path=Foreground}"/>
+        </Style>
+
         <!-- Global MenuItem style: themes top-level bar items and all dropdown/submenu items -->
         <Style TargetType="MenuItem">
             <Setter Property="Background"
@@ -1884,6 +1917,13 @@
         <KeyBinding Key="Return"
                 Modifiers="Alt+Shift"
                 Command="{Binding ViewFullScreenCommand}"/>
+        <KeyBinding Key="G"
+                Modifiers="Ctrl+Shift"
+                Command="{Binding GitOpenSourceControlCommand}"/>
+        <!-- Preferences > Settings, as in VS Code. -->
+        <KeyBinding Key="OemComma"
+                Modifiers="Ctrl"
+                Command="{Binding PreferencesSettingsCommand}"/>
 
         <!-- C64U Menu - Load has no shortcut of its own (it used to be Ctrl+F5, freed up for Run
              Without Debugging below to eliminate the conflict). -->
@@ -2355,6 +2395,86 @@
                           Command="{Binding ViewCodeStatisticsCommand}"/>
             </MenuItem>
 
+            <MenuItem x:Name="GitMenu"
+                    Header="_Git">
+                <MenuItem Header="_Commit or Stash..."
+                        Command="{Binding GitOpenSourceControlCommand}"
+                        InputGestureText="Ctrl+Shift+G">
+                    <MenuItem.Icon>
+                        <TextBlock Text="&#xE73E;"
+                                Style="{StaticResource MenuItemIconText}"/>
+                    </MenuItem.Icon>
+                </MenuItem>
+                <MenuItem Header="Stash _Unstaged Changes"
+                        Command="{Binding GitStashUnstagedCommand}">
+                    <MenuItem.Icon>
+                        <Path Data="{StaticResource GitStashGeometry}"
+                                Style="{StaticResource GitMenuIconPath}"/>
+                    </MenuItem.Icon>
+                </MenuItem>
+                <MenuItem Header="_Pop Latest Stash"
+                        Command="{Binding GitPopStashCommand}"/>
+                <Separator/>
+                <MenuItem Header="_Fetch"
+                        Command="{Binding GitFetchCommand}"/>
+                <MenuItem Header="P_ull"
+                        Command="{Binding GitPullCommand}">
+                    <MenuItem.Icon>
+                        <TextBlock Text="&#xE74B;"
+                                Style="{StaticResource MenuItemIconText}"/>
+                    </MenuItem.Icon>
+                </MenuItem>
+                <MenuItem Header="Pu_sh"
+                        Command="{Binding GitPushCommand}">
+                    <MenuItem.Icon>
+                        <TextBlock Text="&#xE74A;"
+                                Style="{StaticResource MenuItemIconText}"/>
+                    </MenuItem.Icon>
+                </MenuItem>
+                <MenuItem Header="S_ync"
+                        Command="{Binding GitSyncCommand}">
+                    <MenuItem.Icon>
+                        <TextBlock Text="&#xE895;"
+                                Style="{StaticResource MenuItemIconText}"/>
+                    </MenuItem.Icon>
+                </MenuItem>
+                <Separator/>
+                <MenuItem Header="_Refresh"
+                        Command="{Binding GitRefreshCommand}">
+                    <MenuItem.Icon>
+                        <TextBlock Text="&#xE72C;"
+                                Style="{StaticResource MenuItemIconText}"/>
+                    </MenuItem.Icon>
+                </MenuItem>
+                <Separator/>
+                <MenuItem Header="Open in File _Explorer"
+                        Command="{Binding GitOpenInFileExplorerCommand}">
+                    <MenuItem.Icon>
+                        <TextBlock Text="&#xE838;"
+                                Style="{StaticResource MenuItemIconText}"/>
+                    </MenuItem.Icon>
+                </MenuItem>
+                <MenuItem Header="Open in _Terminal"
+                        Command="{Binding GitOpenInTerminalCommand}">
+                    <MenuItem.Icon>
+                        <TextBlock Text="&#xE756;"
+                                Style="{StaticResource MenuItemIconText}"/>
+                    </MenuItem.Icon>
+                </MenuItem>
+                <Separator/>
+                <MenuItem x:Name="GitInitMenuItem"
+                        Header="_Initialize Repository"
+                        Command="{Binding GitInitCommand}"/>
+                <Separator/>
+                <MenuItem Header="_Settings..."
+                        Command="{Binding GitSettingsCommand}">
+                    <MenuItem.Icon>
+                        <TextBlock Text="&#xE713;"
+                                Style="{StaticResource MenuItemIconText}"/>
+                    </MenuItem.Icon>
+                </MenuItem>
+            </MenuItem>
+
             <MenuItem Header="C64_U"
                     Visibility="{Binding ViewModel.ShowC64UMenu, Converter={StaticResource BoolToVisibility}}">
                 <MenuItem Header="_Load"
@@ -2497,7 +2617,8 @@
                           IsChecked="{Binding ViewModel.ShowStatusBar, Mode=TwoWay}"/>
                 <Separator/>
                 <MenuItem Header="_Settings..."
-                        Command="{Binding PreferencesSettingsCommand}"/>
+                        Command="{Binding PreferencesSettingsCommand}"
+                        InputGestureText="Ctrl+,"/>
             </MenuItem>
 
             <MenuItem Header="_Help">
@@ -2563,6 +2684,63 @@
                 Foreground="{DynamicResource ThemeStatusBarFg}"
                 Height="24"
                    Visibility="{Binding ViewModel.ShowStatusBar, Converter={StaticResource BoolToVisibility}}">
+            <!-- Current Git branch ("*" when there are uncommitted changes) and how far it is
+                 behind/ahead of its upstream. Shown only when the open folder is a repository;
+                 clicking opens the Source Control panel. -->
+            <StatusBarItem Margin="5,0,0,0"
+                    Visibility="{Binding ViewModel.IsGitRepository, Converter={StaticResource BoolToVisibility}}">
+                <Button x:Name="GitBranchStatusButton"
+                        Style="{StaticResource StatusBarClickableButton}"
+                        Click="GitBranchStatus_Click"
+                        ToolTip="Source Control (Ctrl+Shift+G)"
+                        AutomationProperties.Name="Git branch">
+                    <StackPanel Orientation="Horizontal">
+                        <Path Data="{StaticResource GitBranchGeometry}"
+                                Width="10"
+                                Height="12"
+                                Stretch="Uniform"
+                                StrokeThickness="1.2"
+                                Stroke="{Binding RelativeSource={RelativeSource AncestorType=Button}, Path=Foreground}"
+                                Margin="0,0,4,0"
+                                VerticalAlignment="Center"/>
+                        <TextBlock x:Name="GitBranchText"
+                                Text="{Binding ViewModel.GitBranchText}"
+                                FontSize="11"
+                                VerticalAlignment="Center"
+                                Foreground="{Binding RelativeSource={RelativeSource AncestorType=Button}, Path=Foreground}"/>
+                        <TextBlock x:Name="GitSyncText"
+                                Text="{Binding ViewModel.GitSyncText}"
+                                FontSize="11"
+                                Margin="6,0,0,0"
+                                VerticalAlignment="Center"
+                                Foreground="{Binding RelativeSource={RelativeSource AncestorType=Button}, Path=Foreground}"/>
+                    </StackPanel>
+                </Button>
+            </StatusBarItem>
+            <!-- While a fetch, pull or push runs: stops it (it may be waiting on a server, or on a
+                 password prompt it can't show). -->
+            <StatusBarItem Margin="2,0,0,0"
+                    Visibility="{Binding ViewModel.CanCancelGitOperation, Converter={StaticResource BoolToVisibility}}">
+                <Button x:Name="GitCancelButton"
+                        Style="{StaticResource StatusBarClickableButton}"
+                        Command="{Binding GitCancelCommand}"
+                        ToolTip="Stop the Git command that's running"
+                        AutomationProperties.Name="Cancel Git command">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE711;"
+                                FontFamily="Segoe MDL2 Assets"
+                                FontSize="9"
+                                Margin="0,0,4,0"
+                                VerticalAlignment="Center"
+                                Foreground="{Binding RelativeSource={RelativeSource AncestorType=Button}, Path=Foreground}"/>
+                        <TextBlock Text="Cancel"
+                                FontSize="11"
+                                VerticalAlignment="Center"
+                                Foreground="{Binding RelativeSource={RelativeSource AncestorType=Button}, Path=Foreground}"/>
+                    </StackPanel>
+                </Button>
+            </StatusBarItem>
+            <Separator Visibility="{Binding ViewModel.IsGitRepository, Converter={StaticResource BoolToVisibility}}"/>
             <StatusBarItem Margin="5,0,0,0">
                 <Button Style="{StaticResource StatusBarClickableButton}"
                         Command="{Binding ViewCodeStatisticsCommand}"
@@ -2766,6 +2944,53 @@
                                 FontSize="18"
                                    Foreground="{Binding RelativeSource={RelativeSource AncestorType=ToggleButton}, Path=Foreground}"/>
                     </ToggleButton>
+                    <ToggleButton x:Name="SourceControlToggle"
+                                  Style="{StaticResource ActivityBarButton}"
+                                  ToolTip="Source Control (Ctrl+Shift+G)"
+                                  AutomationProperties.Name="Source Control"
+                                  Click="SourceControlToggle_Click">
+                        <Grid Width="30"
+                                Height="30">
+                            <Path Data="{StaticResource GitBranchGeometry}"
+                                    Width="16"
+                                    Height="19"
+                                    Stretch="Uniform"
+                                    StrokeThickness="1.5"
+                                    Stroke="{Binding RelativeSource={RelativeSource AncestorType=ToggleButton}, Path=Foreground}"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center"/>
+                            <!-- Number of changed files, as in VS Code -->
+                            <Border x:Name="GitChangeBadge"
+                                    MinWidth="14"
+                                    Height="14"
+                                    CornerRadius="7"
+                                    Padding="3,0"
+                                    Background="{DynamicResource ThemeSettingsAccent}"
+                                    HorizontalAlignment="Right"
+                                    VerticalAlignment="Bottom"
+                                    IsHitTestVisible="False">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="Visibility"
+                                                Value="Visible"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ViewModel.GitChangeCount}"
+                                                    Value="0">
+                                                <Setter Property="Visibility"
+                                                        Value="Collapsed"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <TextBlock Text="{Binding ViewModel.GitChangeCount}"
+                                        FontSize="9"
+                                        FontWeight="Bold"
+                                        Foreground="White"
+                                        HorizontalAlignment="Center"
+                                        VerticalAlignment="Center"/>
+                            </Border>
+                        </Grid>
+                    </ToggleButton>
                 </StackPanel>
             </Border>
 
@@ -2850,9 +3075,12 @@
                             </Grid>
                         </Border>
 
+                        <!-- No sideways scrolling: rows take the panel's width, so a long name is
+                             trimmed and the badge and Git status letter stay visible. -->
                         <TreeView x:Name="FileTree"
                                   Background="{DynamicResource ThemeFolderExplorerBg}"
                                   BorderThickness="0"
+                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                   AllowDrop="True"
                                   ItemsSource="{Binding ViewModel.FolderItems}"
                                   MouseDoubleClick="FileTree_MouseDoubleClick"
@@ -2865,6 +3093,7 @@
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="Auto"/>
                                             <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
                                             <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
                                         <TextBlock x:Name="itemIcon"
@@ -2882,6 +3111,7 @@
                                                    FontSize="12"
                                                 Foreground="{DynamicResource ThemeFileFg}"
                                                    Margin="0,1"
+                                                TextTrimming="CharacterEllipsis"
                                                 VerticalAlignment="Center"/>
                                         <TextBox x:Name="RenameBox"
                                                 Grid.Column="1"
@@ -2924,6 +3154,14 @@
                                                     FontWeight="Bold"
                                                        Foreground="{DynamicResource ThemeFolderExplorerIconFg}"/>
                                         </Border>
+                                        <!-- Git status letter ("M", "U", ...; a dot on folders) -->
+                                        <TextBlock x:Name="gitLetter"
+                                                Grid.Column="3"
+                                                Text="{Binding GitLetter}"
+                                                FontSize="11"
+                                                FontWeight="SemiBold"
+                                                Margin="0,0,8,0"
+                                                VerticalAlignment="Center"/>
                                     </Grid>
                                     <HierarchicalDataTemplate.Triggers>
                                         <DataTrigger Binding="{Binding IsFolder}"
@@ -3021,6 +3259,70 @@
                                             <Setter TargetName="itemIcon"
                                                     Property="Foreground"
                                                     Value="{DynamicResource ThemeSettingsAccent}"/>
+                                        </DataTrigger>
+                                    <!-- Git: colour the name and status letter by change, as in VS Code -->
+                                        <DataTrigger Binding="{Binding GitStatus}"
+                                                Value="Modified">
+                                            <Setter TargetName="itemText"
+                                                    Property="Foreground"
+                                                    Value="{DynamicResource ThemeGitModified}"/>
+                                            <Setter TargetName="gitLetter"
+                                                    Property="Foreground"
+                                                    Value="{DynamicResource ThemeGitModified}"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding GitStatus}"
+                                                Value="Added">
+                                            <Setter TargetName="itemText"
+                                                    Property="Foreground"
+                                                    Value="{DynamicResource ThemeGitAdded}"/>
+                                            <Setter TargetName="gitLetter"
+                                                    Property="Foreground"
+                                                    Value="{DynamicResource ThemeGitAdded}"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding GitStatus}"
+                                                Value="Renamed">
+                                            <Setter TargetName="itemText"
+                                                    Property="Foreground"
+                                                    Value="{DynamicResource ThemeGitAdded}"/>
+                                            <Setter TargetName="gitLetter"
+                                                    Property="Foreground"
+                                                    Value="{DynamicResource ThemeGitAdded}"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding GitStatus}"
+                                                Value="Copied">
+                                            <Setter TargetName="itemText"
+                                                    Property="Foreground"
+                                                    Value="{DynamicResource ThemeGitAdded}"/>
+                                            <Setter TargetName="gitLetter"
+                                                    Property="Foreground"
+                                                    Value="{DynamicResource ThemeGitAdded}"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding GitStatus}"
+                                                Value="Untracked">
+                                            <Setter TargetName="itemText"
+                                                    Property="Foreground"
+                                                    Value="{DynamicResource ThemeGitUntracked}"/>
+                                            <Setter TargetName="gitLetter"
+                                                    Property="Foreground"
+                                                    Value="{DynamicResource ThemeGitUntracked}"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding GitStatus}"
+                                                Value="Deleted">
+                                            <Setter TargetName="itemText"
+                                                    Property="Foreground"
+                                                    Value="{DynamicResource ThemeGitDeleted}"/>
+                                            <Setter TargetName="gitLetter"
+                                                    Property="Foreground"
+                                                    Value="{DynamicResource ThemeGitDeleted}"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding GitStatus}"
+                                                Value="Conflicted">
+                                            <Setter TargetName="itemText"
+                                                    Property="Foreground"
+                                                    Value="{DynamicResource ThemeGitConflict}"/>
+                                            <Setter TargetName="gitLetter"
+                                                    Property="Foreground"
+                                                    Value="{DynamicResource ThemeGitConflict}"/>
                                         </DataTrigger>
                                     </HierarchicalDataTemplate.Triggers>
                                 </HierarchicalDataTemplate>
@@ -4197,6 +4499,683 @@
                                 </Style>
                             </TreeView.ItemContainerStyle>
                         </TreeView>
+                    </DockPanel>
+                </Grid>
+
+                <!-- Left panel: Source Control (Git) - commit box plus Merge / Staged / Changes
+                     sections, as in VS Code. See MainWindow.Git.cs. -->
+                <Grid x:Name="SourceControlPanel"
+                        Grid.Row="0"
+                        Visibility="Collapsed">
+                    <Grid.Resources>
+                        <!-- Header and row action buttons: the Explorer header button, dimmed when
+                             the action can't run (no repository, or a Git command is running). -->
+                        <Style x:Key="GitIconButton"
+                                TargetType="Button"
+                                BasedOn="{StaticResource ExplorerHeaderButton}">
+                            <Setter Property="Width"
+                                    Value="22"/>
+                            <Setter Property="Height"
+                                    Value="22"/>
+                            <Style.Triggers>
+                                <Trigger Property="IsEnabled"
+                                        Value="False">
+                                    <Setter Property="Opacity"
+                                            Value="0.4"/>
+                                </Trigger>
+                            </Style.Triggers>
+                        </Style>
+                        <Style x:Key="GitIconGlyph"
+                                TargetType="TextBlock">
+                            <Setter Property="FontFamily"
+                                    Value="Segoe MDL2 Assets"/>
+                            <Setter Property="FontSize"
+                                    Value="12"/>
+                            <Setter Property="Foreground"
+                                    Value="{Binding RelativeSource={RelativeSource AncestorType=Button}, Path=Foreground}"/>
+                        </Style>
+                        <Style x:Key="GitIconPath"
+                                TargetType="Path">
+                            <Setter Property="Width"
+                                    Value="13"/>
+                            <Setter Property="Height"
+                                    Value="13"/>
+                            <Setter Property="Stretch"
+                                    Value="Uniform"/>
+                            <Setter Property="StrokeThickness"
+                                    Value="1.1"/>
+                            <Setter Property="StrokeLineJoin"
+                                    Value="Round"/>
+                            <Setter Property="StrokeStartLineCap"
+                                    Value="Round"/>
+                            <Setter Property="StrokeEndLineCap"
+                                    Value="Round"/>
+                            <Setter Property="Stroke"
+                                    Value="{Binding RelativeSource={RelativeSource AncestorType=Button}, Path=Foreground}"/>
+                        </Style>
+                        <!-- Full-width accent button: Commit, Initialize Repository, ... -->
+                        <Style x:Key="GitPrimaryButton"
+                                TargetType="Button">
+                            <Setter Property="Height"
+                                    Value="26"/>
+                            <Setter Property="FontSize"
+                                    Value="12"/>
+                            <Setter Property="Cursor"
+                                    Value="Hand"/>
+                            <Setter Property="Foreground"
+                                    Value="White"/>
+                            <Setter Property="Margin"
+                                    Value="0,0,0,6"/>
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="Button">
+                                        <Border x:Name="Bd"
+                                                CornerRadius="3"
+                                                Background="{DynamicResource ThemeSettingsAccent}"
+                                                Padding="8,0">
+                                            <ContentPresenter HorizontalAlignment="Center"
+                                                    VerticalAlignment="Center"/>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver"
+                                                    Value="True">
+                                                <Setter TargetName="Bd"
+                                                        Property="Opacity"
+                                                        Value="0.85"/>
+                                            </Trigger>
+                                            <Trigger Property="IsPressed"
+                                                    Value="True">
+                                                <Setter TargetName="Bd"
+                                                        Property="Opacity"
+                                                        Value="0.7"/>
+                                            </Trigger>
+                                            <Trigger Property="IsEnabled"
+                                                    Value="False">
+                                                <Setter TargetName="Bd"
+                                                        Property="Opacity"
+                                                        Value="0.45"/>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                        <!-- File rows aren't expandable, so they mustn't bind IsExpanded the way
+                             the section rows (and Explorer items) do. -->
+                        <Style x:Key="GitChangeItemContainerStyle"
+                                TargetType="TreeViewItem"
+                                BasedOn="{StaticResource ExplorerTreeItemStyle}">
+                            <Setter Property="IsExpanded"
+                                    Value="False"/>
+                        </Style>
+                        <ContextMenu x:Key="GitChangeContextMenu"
+                                x:Shared="False"
+                                Opened="GitChangeContextMenu_Opened">
+                            <MenuItem Tag="changes"
+                                    Header="Open _Changes"
+                                    Click="GitOpenChangesItem_Click"/>
+                            <MenuItem Header="_Open File"
+                                    Click="GitOpenFileItem_Click"/>
+                            <Separator/>
+                            <MenuItem Tag="stage"
+                                    Header="_Stage Changes"
+                                    Click="GitStageItem_Click"/>
+                            <MenuItem Tag="unstage"
+                                    Header="_Unstage Changes"
+                                    Click="GitUnstageItem_Click"/>
+                            <MenuItem Tag="discard"
+                                    Header="_Discard Changes"
+                                    Click="GitDiscardItem_Click"/>
+                            <Separator/>
+                            <MenuItem Tag="ignore"
+                                    Header="Add to ._gitignore"
+                                    Click="GitAddToGitignoreItem_Click"/>
+                            <MenuItem Header="_Reveal in File Explorer"
+                                    Click="GitRevealItem_Click"/>
+                        </ContextMenu>
+                    </Grid.Resources>
+                    <DockPanel Background="{DynamicResource ThemeFolderExplorerBg}">
+                        <Border DockPanel.Dock="Top"
+                                Background="{DynamicResource ThemeFolderExplorerHeaderBg}"
+                                BorderBrush="{DynamicResource ThemeFolderExplorerHeaderBorder}"
+                                BorderThickness="0,0,0,1"
+                                Height="32">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="SOURCE CONTROL"
+                                        FontSize="11"
+                                        FontWeight="Bold"
+                                        Foreground="{DynamicResource ThemeFileFg}"
+                                        VerticalAlignment="Center"
+                                        Margin="10,0,0,0"/>
+                                <StackPanel Grid.Column="1"
+                                        Orientation="Horizontal"
+                                        VerticalAlignment="Center"
+                                        Margin="0,0,4,0">
+                                    <Button x:Name="GitHeaderCommitButton"
+                                            Style="{StaticResource GitIconButton}"
+                                            ToolTip="Commit (Ctrl+Enter)"
+                                            AutomationProperties.Name="Commit"
+                                            Command="{Binding GitCommitCommand}">
+                                        <TextBlock Text="&#xE73E;"
+                                                Style="{StaticResource GitIconGlyph}"/>
+                                    </Button>
+                                    <Button x:Name="GitRefreshButton"
+                                            Style="{StaticResource GitIconButton}"
+                                            ToolTip="Refresh"
+                                            AutomationProperties.Name="Refresh"
+                                            Command="{Binding GitRefreshCommand}">
+                                        <TextBlock Text="&#xE72C;"
+                                                Style="{StaticResource GitIconGlyph}"/>
+                                    </Button>
+                                    <Button x:Name="GitMoreButton"
+                                            Style="{StaticResource GitIconButton}"
+                                            ToolTip="More Actions..."
+                                            AutomationProperties.Name="More Actions"
+                                            Click="GitMoreButton_Click">
+                                        <TextBlock Text="&#xE712;"
+                                                Style="{StaticResource GitIconGlyph}"/>
+                                        <Button.ContextMenu>
+                                            <ContextMenu>
+                                                <MenuItem Header="P_ull"
+                                                        Command="{Binding GitPullCommand}"/>
+                                                <MenuItem Header="Pu_sh"
+                                                        Command="{Binding GitPushCommand}"/>
+                                                <MenuItem Header="S_ync"
+                                                        Command="{Binding GitSyncCommand}"/>
+                                                <MenuItem Header="_Fetch"
+                                                        Command="{Binding GitFetchCommand}"/>
+                                                <Separator/>
+                                                <MenuItem Header="Stash _Unstaged Changes"
+                                                        Command="{Binding GitStashUnstagedCommand}"/>
+                                                <MenuItem Header="_Pop Latest Stash"
+                                                        Command="{Binding GitPopStashCommand}"/>
+                                                <Separator/>
+                                                <MenuItem Header="Open in File _Explorer"
+                                                        Command="{Binding GitOpenInFileExplorerCommand}"/>
+                                                <MenuItem Header="Open in _Terminal"
+                                                        Command="{Binding GitOpenInTerminalCommand}"/>
+                                                <Separator/>
+                                                <MenuItem Header="Source Control _Settings..."
+                                                        Command="{Binding GitSettingsCommand}"/>
+                                            </ContextMenu>
+                                        </Button.ContextMenu>
+                                    </Button>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
+                        <!-- Shown instead of the change list: no Git, no folder, or no repository -->
+                        <StackPanel x:Name="GitMessageArea"
+                                DockPanel.Dock="Top"
+                                Margin="12,12,12,0"
+                                Visibility="Collapsed">
+                            <TextBlock x:Name="GitPanelMessageText"
+                                    Text="{Binding ViewModel.GitPanelMessage}"
+                                    TextWrapping="Wrap"
+                                    FontSize="12"
+                                    Foreground="{DynamicResource ThemeFileFg}"
+                                    Margin="0,0,0,12"/>
+                            <Button x:Name="GitInitButton"
+                                    Style="{StaticResource GitPrimaryButton}"
+                                    Content="Initialize Repository"
+                                    Command="{Binding GitInitCommand}"/>
+                            <Button x:Name="GitTrustFolderButton"
+                                    Style="{StaticResource GitPrimaryButton}"
+                                    Content="Trust Folder"
+                                    ToolTip="Add this folder to Git's safe.directory list, so Git opens the repository in it"
+                                    Click="GitTrustFolder_Click"/>
+                            <Button x:Name="GitOpenFolderButton"
+                                    Style="{StaticResource GitPrimaryButton}"
+                                    Content="Open Folder"
+                                    Click="GitOpenFolder_Click"/>
+                            <Button x:Name="GitInstallButton"
+                                    Style="{StaticResource GitPrimaryButton}"
+                                    Content="Download Git for Windows"
+                                    Click="GitInstall_Click"/>
+                            <Button x:Name="GitOpenSettingsButton"
+                                    Style="{StaticResource GitPrimaryButton}"
+                                    Content="Source Control Settings"
+                                    Command="{Binding GitSettingsCommand}"/>
+                        </StackPanel>
+
+                        <DockPanel x:Name="GitChangesArea">
+                            <StackPanel DockPanel.Dock="Top"
+                                    Margin="8,8,8,4">
+                                <Grid>
+                                    <TextBox x:Name="GitCommitMessageBox"
+                                             AcceptsReturn="True"
+                                             TextWrapping="Wrap"
+                                             MinHeight="24"
+                                             MaxHeight="140"
+                                             VerticalScrollBarVisibility="Auto"
+                                             BorderThickness="1"
+                                             BorderBrush="{DynamicResource ThemeSettingsInputBorder}"
+                                             Background="{DynamicResource ThemeSettingsInputBg}"
+                                             Foreground="{DynamicResource ThemeFileFg}"
+                                             CaretBrush="{DynamicResource ThemeFileFg}"
+                                             FontSize="12"
+                                             Padding="4,3"
+                                             AutomationProperties.Name="Commit message"
+                                             PreviewKeyDown="GitCommitMessageBox_PreviewKeyDown"/>
+                                    <TextBlock x:Name="GitCommitPlaceholder"
+                                            Text="Message (Ctrl+Enter to commit)"
+                                            IsHitTestVisible="False"
+                                            FontSize="12"
+                                            Foreground="{DynamicResource ThemeSettingsDescFg}"
+                                            Margin="7,4,0,0"
+                                            TextTrimming="CharacterEllipsis"
+                                            VerticalAlignment="Top">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Visibility"
+                                                        Value="Collapsed"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Text, ElementName=GitCommitMessageBox}"
+                                                            Value="">
+                                                        <Setter Property="Visibility"
+                                                                Value="Visible"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </Grid>
+                                <!-- Commit, with a drop-down of the other ways to commit. -->
+                                <Grid x:Name="GitCommitSplit"
+                                        Margin="0,6,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Button x:Name="GitCommitButton"
+                                            Style="{StaticResource GitPrimaryButton}"
+                                            Margin="0"
+                                            Command="{Binding GitCommitCommand}"
+                                            AutomationProperties.Name="Commit">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="&#xE73E;"
+                                                    FontFamily="Segoe MDL2 Assets"
+                                                    FontSize="11"
+                                                    Margin="0,0,6,0"
+                                                    VerticalAlignment="Center"/>
+                                            <TextBlock Text="Commit"
+                                                    VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <Button x:Name="GitCommitMenuButton"
+                                            Grid.Column="1"
+                                            Style="{StaticResource GitPrimaryButton}"
+                                            Width="26"
+                                            Margin="1,0,0,0"
+                                            ToolTip="More Commit Actions..."
+                                            AutomationProperties.Name="More Commit Actions"
+                                            Click="GitMoreButton_Click">
+                                        <TextBlock Text="&#xE70D;"
+                                                FontFamily="Segoe MDL2 Assets"
+                                                FontSize="10"
+                                                VerticalAlignment="Center"/>
+                                        <Button.ContextMenu>
+                                            <ContextMenu>
+                                                <MenuItem Header="_Commit"
+                                                        Command="{Binding GitCommitCommand}"/>
+                                                <MenuItem Header="Commit (_Amend)"
+                                                        Command="{Binding GitCommitAmendCommand}"/>
+                                                <Separator/>
+                                                <MenuItem Header="Commit &amp; _Push"
+                                                        Command="{Binding GitCommitAndPushCommand}"/>
+                                                <MenuItem Header="Commit &amp; _Sync"
+                                                        Command="{Binding GitCommitAndSyncCommand}"/>
+                                                <Separator/>
+                                                <MenuItem Header="Commit &amp; Create Pull _Request"
+                                                        Command="{Binding GitCommitAndCreatePullRequestCommand}"/>
+                                            </ContextMenu>
+                                        </Button.ContextMenu>
+                                    </Button>
+                                </Grid>
+                                <!-- Replaces Commit when there's nothing to commit but commits to pull or push. -->
+                                <Button x:Name="GitSyncButton"
+                                        Style="{StaticResource GitPrimaryButton}"
+                                        Margin="0,6,0,0"
+                                        Visibility="Collapsed"
+                                        Command="{Binding GitSyncCommand}"
+                                        ToolTip="Pull, then push"
+                                        AutomationProperties.Name="Sync Changes">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="&#xE895;"
+                                                FontFamily="Segoe MDL2 Assets"
+                                                FontSize="11"
+                                                Margin="0,0,6,0"
+                                                VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="GitSyncButtonText"
+                                                Text="Sync Changes"
+                                                VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+
+                            <!-- No sideways scrolling: rows take the panel's width, so the file
+                                 name is trimmed and the buttons, counts and status letters stay visible. -->
+                            <TreeView x:Name="GitChangesTree"
+                                      Background="{DynamicResource ThemeFolderExplorerBg}"
+                                      BorderThickness="0"
+                                      ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                      ItemsSource="{Binding ViewModel.GitChangeGroups}"
+                                      MouseDoubleClick="GitChangesTree_MouseDoubleClick"
+                                      KeyDown="GitChangesTree_KeyDown">
+                                <TreeView.Resources>
+                                    <HierarchicalDataTemplate DataType="{x:Type models:GitChangeGroup}"
+                                            ItemsSource="{Binding Items}"
+                                            ItemContainerStyle="{StaticResource GitChangeItemContainerStyle}">
+                                        <Grid x:Name="groupHeader"
+                                                Background="Transparent">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{Binding Title}"
+                                                    FontSize="12"
+                                                    FontWeight="SemiBold"
+                                                    Foreground="{DynamicResource ThemeFileFg}"
+                                                    Margin="0,2"
+                                                    TextTrimming="CharacterEllipsis"
+                                                    VerticalAlignment="Center"/>
+                                            <StackPanel x:Name="groupActions"
+                                                    Grid.Column="1"
+                                                    Orientation="Horizontal"
+                                                    Visibility="Collapsed">
+                                                <Button x:Name="groupStashUnstaged"
+                                                        Style="{StaticResource GitIconButton}"
+                                                        ToolTip="Stash Unstaged Changes"
+                                                        AutomationProperties.Name="Stash Unstaged Changes"
+                                                        Command="{Binding DataContext.GitStashUnstagedCommand, RelativeSource={RelativeSource AncestorType=Window}}">
+                                                    <Path Data="{StaticResource GitStashGeometry}"
+                                                            Style="{StaticResource GitIconPath}"/>
+                                                </Button>
+                                                <Button x:Name="groupOpenChanges"
+                                                        Style="{StaticResource GitIconButton}"
+                                                        ToolTip="Open Changes"
+                                                        AutomationProperties.Name="Open Changes"
+                                                        Command="{Binding DataContext.GitOpenAllChangesCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                        CommandParameter="{Binding}">
+                                                    <Path Data="{StaticResource GitOpenChangesGeometry}"
+                                                            Style="{StaticResource GitIconPath}"/>
+                                                </Button>
+                                                <Button x:Name="groupDiscardAll"
+                                                        Style="{StaticResource GitIconButton}"
+                                                        ToolTip="Discard All Changes"
+                                                        AutomationProperties.Name="Discard All Changes"
+                                                        Command="{Binding DataContext.GitDiscardAllCommand, RelativeSource={RelativeSource AncestorType=Window}}">
+                                                    <TextBlock Text="&#xE7A7;"
+                                                            Style="{StaticResource GitIconGlyph}"/>
+                                                </Button>
+                                                <Button x:Name="groupStageAll"
+                                                        Style="{StaticResource GitIconButton}"
+                                                        ToolTip="Stage All Changes"
+                                                        AutomationProperties.Name="Stage All Changes"
+                                                        Command="{Binding DataContext.GitStageAllCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                        CommandParameter="{Binding}">
+                                                    <TextBlock Text="&#xE710;"
+                                                            Style="{StaticResource GitIconGlyph}"/>
+                                                </Button>
+                                                <Button x:Name="groupUnstageAll"
+                                                        Style="{StaticResource GitIconButton}"
+                                                        ToolTip="Unstage All Changes"
+                                                        AutomationProperties.Name="Unstage All Changes"
+                                                        Visibility="Collapsed"
+                                                        Command="{Binding DataContext.GitUnstageAllCommand, RelativeSource={RelativeSource AncestorType=Window}}">
+                                                    <TextBlock Text="&#xE738;"
+                                                            Style="{StaticResource GitIconGlyph}"/>
+                                                </Button>
+                                            </StackPanel>
+                                            <Border Grid.Column="2"
+                                                    Background="{DynamicResource ThemeSettingsAccent}"
+                                                    MinWidth="18"
+                                                    Height="18"
+                                                    CornerRadius="9"
+                                                    Padding="5,0"
+                                                    Margin="4,0,8,0"
+                                                    VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Count}"
+                                                        FontSize="10"
+                                                        FontWeight="Bold"
+                                                        Foreground="White"
+                                                        HorizontalAlignment="Center"
+                                                        VerticalAlignment="Center"/>
+                                            </Border>
+                                        </Grid>
+                                        <HierarchicalDataTemplate.Triggers>
+                                            <!-- Only while pointing at the section's own row, not at its files. -->
+                                            <Trigger SourceName="groupHeader"
+                                                    Property="IsMouseOver"
+                                                    Value="True">
+                                                <Setter TargetName="groupActions"
+                                                        Property="Visibility"
+                                                        Value="Visible"/>
+                                            </Trigger>
+                                            <DataTrigger Binding="{Binding Kind}"
+                                                    Value="Staged">
+                                                <Setter TargetName="groupStashUnstaged"
+                                                        Property="Visibility"
+                                                        Value="Collapsed"/>
+                                                <Setter TargetName="groupDiscardAll"
+                                                        Property="Visibility"
+                                                        Value="Collapsed"/>
+                                                <Setter TargetName="groupStageAll"
+                                                        Property="Visibility"
+                                                        Value="Collapsed"/>
+                                                <Setter TargetName="groupUnstageAll"
+                                                        Property="Visibility"
+                                                        Value="Visible"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Kind}"
+                                                    Value="Merge">
+                                                <Setter TargetName="groupStashUnstaged"
+                                                        Property="Visibility"
+                                                        Value="Collapsed"/>
+                                                <Setter TargetName="groupDiscardAll"
+                                                        Property="Visibility"
+                                                        Value="Collapsed"/>
+                                            </DataTrigger>
+                                        </HierarchicalDataTemplate.Triggers>
+                                    </HierarchicalDataTemplate>
+
+                                    <DataTemplate DataType="{x:Type models:GitChangeItem}">
+                                        <Grid x:Name="row"
+                                                Background="Transparent"
+                                                ToolTip="{Binding ToolTip}"
+                                                ContextMenu="{StaticResource GitChangeContextMenu}"
+                                                MouseLeftButtonUp="GitChangeRow_MouseLeftButtonUp">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="&#xE8A5;"
+                                                    FontFamily="Segoe MDL2 Assets"
+                                                    FontSize="13"
+                                                    Foreground="{DynamicResource ThemeFileFg}"
+                                                    Width="18"
+                                                    Margin="0,0,4,0"
+                                                    VerticalAlignment="Center"/>
+                                            <!-- The folder gives up its space first; then the
+                                                 file name is trimmed with an ellipsis. -->
+                                            <DockPanel Grid.Column="1"
+                                                    LastChildFill="True"
+                                                    ClipToBounds="True">
+                                                <TextBlock x:Name="fileName"
+                                                        DockPanel.Dock="Left"
+                                                        Text="{Binding FileName}"
+                                                        FontSize="12"
+                                                        Foreground="{DynamicResource ThemeFileFg}"
+                                                        Margin="0,1"
+                                                        TextTrimming="CharacterEllipsis"
+                                                        VerticalAlignment="Center"/>
+                                                <TextBlock Text="{Binding FolderText}"
+                                                        FontSize="11"
+                                                        Foreground="{DynamicResource ThemeSettingsDescFg}"
+                                                        Margin="6,1,0,1"
+                                                        VerticalAlignment="Center"
+                                                        TextTrimming="CharacterEllipsis"/>
+                                            </DockPanel>
+                                            <StackPanel x:Name="rowActions"
+                                                    Grid.Column="2"
+                                                    Orientation="Horizontal"
+                                                    Visibility="Collapsed">
+                                                <Button Style="{StaticResource GitIconButton}"
+                                                        ToolTip="Open File"
+                                                        AutomationProperties.Name="Open File"
+                                                        Click="GitOpenFileItem_Click">
+                                                    <TextBlock Text="&#xE8E5;"
+                                                            Style="{StaticResource GitIconGlyph}"/>
+                                                </Button>
+                                                <Button x:Name="rowDiscard"
+                                                        Style="{StaticResource GitIconButton}"
+                                                        ToolTip="Discard Changes"
+                                                        AutomationProperties.Name="Discard Changes"
+                                                        Click="GitDiscardItem_Click">
+                                                    <TextBlock Text="&#xE7A7;"
+                                                            Style="{StaticResource GitIconGlyph}"/>
+                                                </Button>
+                                                <Button x:Name="rowStage"
+                                                        Style="{StaticResource GitIconButton}"
+                                                        ToolTip="Stage Changes"
+                                                        AutomationProperties.Name="Stage Changes"
+                                                        Click="GitStageItem_Click">
+                                                    <TextBlock Text="&#xE710;"
+                                                            Style="{StaticResource GitIconGlyph}"/>
+                                                </Button>
+                                                <Button x:Name="rowUnstage"
+                                                        Style="{StaticResource GitIconButton}"
+                                                        ToolTip="Unstage Changes"
+                                                        AutomationProperties.Name="Unstage Changes"
+                                                        Visibility="Collapsed"
+                                                        Click="GitUnstageItem_Click">
+                                                    <TextBlock Text="&#xE738;"
+                                                            Style="{StaticResource GitIconGlyph}"/>
+                                                </Button>
+                                            </StackPanel>
+                                            <TextBlock x:Name="statusLetter"
+                                                    Grid.Column="3"
+                                                    Text="{Binding Letter}"
+                                                    FontSize="11"
+                                                    FontWeight="SemiBold"
+                                                    Width="14"
+                                                    TextAlignment="Center"
+                                                    Margin="2,0,8,0"
+                                                    VerticalAlignment="Center"/>
+                                        </Grid>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=TreeViewItem}}"
+                                                    Value="True">
+                                                <Setter TargetName="rowActions"
+                                                        Property="Visibility"
+                                                        Value="Visible"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=TreeViewItem}}"
+                                                    Value="True">
+                                                <Setter TargetName="rowActions"
+                                                        Property="Visibility"
+                                                        Value="Visible"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Group}"
+                                                    Value="Staged">
+                                                <Setter TargetName="rowDiscard"
+                                                        Property="Visibility"
+                                                        Value="Collapsed"/>
+                                                <Setter TargetName="rowStage"
+                                                        Property="Visibility"
+                                                        Value="Collapsed"/>
+                                                <Setter TargetName="rowUnstage"
+                                                        Property="Visibility"
+                                                        Value="Visible"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Group}"
+                                                    Value="Merge">
+                                                <Setter TargetName="rowDiscard"
+                                                        Property="Visibility"
+                                                        Value="Collapsed"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Status}"
+                                                    Value="Modified">
+                                                <Setter TargetName="fileName"
+                                                        Property="Foreground"
+                                                        Value="{DynamicResource ThemeGitModified}"/>
+                                                <Setter TargetName="statusLetter"
+                                                        Property="Foreground"
+                                                        Value="{DynamicResource ThemeGitModified}"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Status}"
+                                                    Value="Added">
+                                                <Setter TargetName="fileName"
+                                                        Property="Foreground"
+                                                        Value="{DynamicResource ThemeGitAdded}"/>
+                                                <Setter TargetName="statusLetter"
+                                                        Property="Foreground"
+                                                        Value="{DynamicResource ThemeGitAdded}"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Status}"
+                                                    Value="Renamed">
+                                                <Setter TargetName="fileName"
+                                                        Property="Foreground"
+                                                        Value="{DynamicResource ThemeGitAdded}"/>
+                                                <Setter TargetName="statusLetter"
+                                                        Property="Foreground"
+                                                        Value="{DynamicResource ThemeGitAdded}"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Status}"
+                                                    Value="Copied">
+                                                <Setter TargetName="fileName"
+                                                        Property="Foreground"
+                                                        Value="{DynamicResource ThemeGitAdded}"/>
+                                                <Setter TargetName="statusLetter"
+                                                        Property="Foreground"
+                                                        Value="{DynamicResource ThemeGitAdded}"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Status}"
+                                                    Value="Untracked">
+                                                <Setter TargetName="fileName"
+                                                        Property="Foreground"
+                                                        Value="{DynamicResource ThemeGitUntracked}"/>
+                                                <Setter TargetName="statusLetter"
+                                                        Property="Foreground"
+                                                        Value="{DynamicResource ThemeGitUntracked}"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Status}"
+                                                    Value="Deleted">
+                                                <Setter TargetName="fileName"
+                                                        Property="Foreground"
+                                                        Value="{DynamicResource ThemeGitDeleted}"/>
+                                                <Setter TargetName="fileName"
+                                                        Property="TextDecorations"
+                                                        Value="Strikethrough"/>
+                                                <Setter TargetName="statusLetter"
+                                                        Property="Foreground"
+                                                        Value="{DynamicResource ThemeGitDeleted}"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Status}"
+                                                    Value="Conflicted">
+                                                <Setter TargetName="fileName"
+                                                        Property="Foreground"
+                                                        Value="{DynamicResource ThemeGitConflict}"/>
+                                                <Setter TargetName="statusLetter"
+                                                        Property="Foreground"
+                                                        Value="{DynamicResource ThemeGitConflict}"/>
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </TreeView.Resources>
+                                <TreeView.ItemContainerStyle>
+                                    <Style TargetType="TreeViewItem"
+                                            BasedOn="{StaticResource ExplorerTreeItemStyle}"/>
+                                </TreeView.ItemContainerStyle>
+                            </TreeView>
+                        </DockPanel>
                     </DockPanel>
                 </Grid>
             </Grid>

@@ -24,6 +24,7 @@ For installation and a build-from-source guide, see the [project README](../READ
 - [File Management and Printing](file-management.md) - the Folder Explorer, tabs, comparing files, import/export, and printing.
 - [Disk Images (.d64 and .d81)](disk-images.md) - browsing, creating, and editing Commodore disk images.
 - [Find in Files](find-in-files.md) - searching and replacing across an entire project.
+- [Source Control (Git)](source-control.md) - seeing what changed, staging, committing and viewing diffs for a Git repository.
 
 ### Running your program
 

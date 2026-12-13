@@ -31,6 +31,13 @@ public class SettingsViewModel : INotifyPropertyChanged
     private string _viceMonitorHost;
     private string _viceMonitorPortText;
     private bool _viceBringToForeground;
+    private bool _gitEnabled;
+    private string _gitExecutablePath;
+    private bool _gitConfirmDiscard;
+    private bool _gitSaveBeforeCommit;
+    private bool _gitSmartCommit;
+    private bool _gitShowExplorerDecorations;
+    private bool _gitHideGitFolder;
     private string _lineNumberPaddingText;
     private bool _autoNumberLines;
     private string _autoNumberIncrementText;
@@ -76,6 +83,13 @@ public class SettingsViewModel : INotifyPropertyChanged
         _viceMonitorHost = settings.ViceMonitorHost;
         _viceMonitorPortText = settings.ViceMonitorPort.ToString();
         _viceBringToForeground = settings.ViceBringToForeground;
+        _gitEnabled = settings.GitEnabled;
+        _gitExecutablePath = settings.GitExecutablePath;
+        _gitConfirmDiscard = settings.GitConfirmDiscard;
+        _gitSaveBeforeCommit = settings.GitSaveBeforeCommit;
+        _gitSmartCommit = settings.GitSmartCommit;
+        _gitShowExplorerDecorations = settings.GitShowExplorerDecorations;
+        _gitHideGitFolder = settings.GitHideGitFolder;
         _lineNumberPaddingText = settings.LineNumberPadding.ToString();
         _autoNumberLines = settings.AutoNumberLines;
         _autoNumberIncrementText = settings.AutoNumberIncrement.ToString();
@@ -338,6 +352,69 @@ public class SettingsViewModel : INotifyPropertyChanged
     }
 
     /// <summary>
+    /// Gets or sets whether Git features (Source Control panel, status bar branch, Explorer markers) are on.
+    /// </summary>
+    public bool GitEnabled
+    {
+        get => _gitEnabled;
+        set { if (_gitEnabled == value) return; _gitEnabled = value; OnPropertyChanged(); }
+    }
+
+    /// <summary>
+    /// Gets or sets the path to git.exe, or empty to find it automatically.
+    /// </summary>
+    public string GitExecutablePath
+    {
+        get => _gitExecutablePath;
+        set { if (_gitExecutablePath == value) return; _gitExecutablePath = value; OnPropertyChanged(); }
+    }
+
+    /// <summary>
+    /// Gets or sets whether discarding changes asks for confirmation first.
+    /// </summary>
+    public bool GitConfirmDiscard
+    {
+        get => _gitConfirmDiscard;
+        set { if (_gitConfirmDiscard == value) return; _gitConfirmDiscard = value; OnPropertyChanged(); }
+    }
+
+    /// <summary>
+    /// Gets or sets whether committing saves open files with unsaved edits first.
+    /// </summary>
+    public bool GitSaveBeforeCommit
+    {
+        get => _gitSaveBeforeCommit;
+        set { if (_gitSaveBeforeCommit == value) return; _gitSaveBeforeCommit = value; OnPropertyChanged(); }
+    }
+
+    /// <summary>
+    /// Gets or sets whether committing with nothing staged offers to stage and commit everything.
+    /// </summary>
+    public bool GitSmartCommit
+    {
+        get => _gitSmartCommit;
+        set { if (_gitSmartCommit == value) return; _gitSmartCommit = value; OnPropertyChanged(); }
+    }
+
+    /// <summary>
+    /// Gets or sets whether the Explorer hides ".git" folders.
+    /// </summary>
+    public bool GitHideGitFolder
+    {
+        get => _gitHideGitFolder;
+        set { if (_gitHideGitFolder == value) return; _gitHideGitFolder = value; OnPropertyChanged(); }
+    }
+
+    /// <summary>
+    /// Gets or sets whether the Explorer colors changed files and shows their status letter.
+    /// </summary>
+    public bool GitShowExplorerDecorations
+    {
+        get => _gitShowExplorerDecorations;
+        set { if (_gitShowExplorerDecorations == value) return; _gitShowExplorerDecorations = value; OnPropertyChanged(); }
+    }
+
+    /// <summary>
     /// Gets or sets the line number zero-padding digit count, as entered text, before validation.
     /// </summary>
     public string LineNumberPaddingText
@@ -532,6 +609,13 @@ public class SettingsViewModel : INotifyPropertyChanged
         settings.ViceMonitorHost = ViceMonitorHost.Trim();
         settings.ViceMonitorPort = int.Parse(ViceMonitorPortText);
         settings.ViceBringToForeground = ViceBringToForeground;
+        settings.GitEnabled = GitEnabled;
+        settings.GitExecutablePath = GitExecutablePath.Trim();
+        settings.GitConfirmDiscard = GitConfirmDiscard;
+        settings.GitSaveBeforeCommit = GitSaveBeforeCommit;
+        settings.GitSmartCommit = GitSmartCommit;
+        settings.GitShowExplorerDecorations = GitShowExplorerDecorations;
+        settings.GitHideGitFolder = GitHideGitFolder;
         settings.LineNumberPadding = int.Parse(LineNumberPaddingText);
         settings.AutoNumberLines = AutoNumberLines;
         settings.AutoNumberIncrement = int.Parse(AutoNumberIncrementText);

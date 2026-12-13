@@ -110,6 +110,7 @@ public partial class SettingsWindow : Window
             "asm-assembler"      => TreeAsmAssembler,
             "c64u"               => TreeC64U,
             "vice"               => TreeVice,
+            "git"                => TreeGit,
             _                    => TreeAppGeneral,
         };
         item.IsSelected = true;
@@ -130,6 +131,20 @@ public partial class SettingsWindow : Window
         PanelAsmAssembler.Visibility      = tag == "asm-assembler"      ? Visibility.Visible : Visibility.Collapsed;
         PanelC64U.Visibility              = tag == "c64u"               ? Visibility.Visible : Visibility.Collapsed;
         PanelVice.Visibility              = tag == "vice"               ? Visibility.Visible : Visibility.Collapsed;
+        PanelGit.Visibility               = tag == "git"                ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    // ── Source Control ───────────────────────────────────────────────────────
+
+    private void GitBrowse_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Filter = "git.exe|git.exe|Executable Files (*.exe)|*.exe",
+            Title = "Select git.exe"
+        };
+        if (dialog.ShowDialog() == true)
+            ViewModel.GitExecutablePath = dialog.FileName;
     }
 
     // ── VICE Emulator ────────────────────────────────────────────────────────

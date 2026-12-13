@@ -371,6 +371,13 @@
                                       Tag="vice"
                                       x:Name="TreeVice"/>
                     </TreeViewItem>
+                    <TreeViewItem Header="Source Control"
+                                  Tag="git"
+                                  x:Name="TreeSourceControl">
+                        <TreeViewItem Header="Git"
+                                      Tag="git"
+                                      x:Name="TreeGit"/>
+                    </TreeViewItem>
                 </TreeView>
 
                 <!-- ── Vertical divider ── -->
@@ -795,6 +802,84 @@
                                     <TextBox Width="80"
                                              HorizontalAlignment="Left"
                                              Text="{Binding ViceMonitorPortText, UpdateSourceTrigger=PropertyChanged}"/>
+                                </StackPanel>
+                            </Border>
+
+                        </StackPanel>
+
+                        <!-- ── Source Control > Git ── -->
+                        <StackPanel x:Name="PanelGit"
+                                    Margin="24,20,24,20"
+                                    Visibility="Collapsed">
+
+                            <TextBlock Style="{StaticResource SectionBreadcrumb}"
+                                       Text="Source Control  ›  Git"/>
+
+                            <Border Style="{StaticResource SettingRow}">
+                                <StackPanel>
+                                    <CheckBox Content="Enable source control"
+                                              FontSize="12"
+                                              Margin="0,0,0,4"
+                                              IsChecked="{Binding GitEnabled}"/>
+                                    <TextBlock Style="{StaticResource SettingDesc}"
+                                               Text="Shows the Source Control panel (Ctrl+Shift+G), the current branch in the status bar, and changed files in the Explorer when the open folder is a Git repository. Requires Git for Windows."/>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource SettingRow}">
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource SettingLabel}"
+                                               Text="Git path"/>
+                                    <TextBlock Style="{StaticResource SettingDesc}"
+                                               Text="Path to git.exe. Leave blank to find it automatically - on your PATH, then in the usual Git for Windows install folders."/>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox Grid.Column="0"
+                                                 VerticalContentAlignment="Center"
+                                                 IsEnabled="{Binding GitEnabled}"
+                                                 Text="{Binding GitExecutablePath, UpdateSourceTrigger=PropertyChanged}"/>
+                                        <Button Grid.Column="1"
+                                                Margin="8,0,0,0"
+                                                Content="Browse..."
+                                                IsEnabled="{Binding GitEnabled}"
+                                                Click="GitBrowse_Click"/>
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource SettingRow}">
+                                <StackPanel IsEnabled="{Binding GitEnabled}">
+                                    <CheckBox Content="Ask before discarding changes"
+                                              FontSize="12"
+                                              Margin="0,0,0,8"
+                                              IsChecked="{Binding GitConfirmDiscard}"/>
+                                    <CheckBox Content="Save open files before committing"
+                                              FontSize="12"
+                                              Margin="0,0,0,8"
+                                              IsChecked="{Binding GitSaveBeforeCommit}"/>
+                                    <CheckBox Content="When nothing is staged, offer to stage and commit all changes"
+                                              FontSize="12"
+                                              Margin="0,0,0,8"
+                                              IsChecked="{Binding GitSmartCommit}"/>
+                                    <CheckBox Content="Show changes in the Explorer (colors and status letters)"
+                                              FontSize="12"
+                                              IsChecked="{Binding GitShowExplorerDecorations}"/>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Not tied to "Enable source control": Git's folder is worth hiding
+                                 either way. -->
+                            <Border Style="{StaticResource SettingRowLast}">
+                                <StackPanel>
+                                    <CheckBox Content="Hide .git folders in the Explorer"
+                                              FontSize="12"
+                                              Margin="0,0,0,4"
+                                              IsChecked="{Binding GitHideGitFolder}"/>
+                                    <TextBlock Style="{StaticResource SettingDesc}"
+                                               Text="The .git folder is where Git keeps your repository's history and settings. Editing or deleting files in it can damage the repository."/>
                                 </StackPanel>
                             </Border>
 

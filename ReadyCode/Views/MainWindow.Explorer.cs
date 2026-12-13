@@ -202,6 +202,7 @@ public partial class MainWindow
             ViewModel.LoadFolder(path);
             ViewModel.Project.RootPath = path;
             ViewModel.Settings.Save();
+            OnProjectFolderChangedForGit();
 
             if (ExplorerToggle.IsChecked != true)
             {
@@ -220,6 +221,7 @@ public partial class MainWindow
         ViewModel.ExplorerTitle = "EXPLORER";
         ViewModel.Project.RootPath = "";
         ViewModel.Settings.Save();
+        OnProjectFolderChangedForGit();
     }
 
     // Continuously re-clamps FolderTreeRow during an active drag so it can never grow large

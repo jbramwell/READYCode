@@ -118,6 +118,10 @@ Full documentation, covering every feature in depth, lives in [docs/](docs/READM
   and `.prg` file under an open folder (a `.prg` is decoded to text for matching and re-tokenized on
   write-back), with match-case, whole-word, and regular-expression options, a results tree grouped by
   file, and a project-wide Replace All.
+- **Source Control (Git)** - a Source Control panel (Ctrl+Shift+G) for staging, discarding, committing and stashing
+  changes, pushing and pulling, the current branch in the status bar, changed files colored in the Explorer, and a Git menu.
+  Diffs of tokenized `.prg` files show readable BASIC. Uses your installed
+  [Git for Windows](https://git-scm.com/download/win) (optional).
 - **File Compare** - right-click two files in either Explorer (Select file for comparison, then Compare
   file) for a line- and word-level diff, in Split or Unified view, with an Ignore Whitespace toggle.
   Either file can be BASIC or assembly source, `.prg` (decoded to text) or already-plain-text - the two
@@ -164,6 +168,8 @@ ReadyCode.sln
 │   ├── Printing/                 # Print / Print Preview (FlowDocument over the XPS pipeline)
 │   ├── C64U/                     # REST client for the C64 Ultimate's local HTTP API, an FTP client
 │   │                            #   (FluentFTP) for its file service, and a .d64/.d81 disk image parser
+│   ├── Git/                      # git.exe locator and runner, porcelain v2 status parser,
+│   │                            #   repository operations, change watcher, Explorer decorations
 │   ├── Converters/                # WPF value converters used by bindings in MainWindow.xaml
 │   │                            #   (e.g. cross-referencing a tree item's path against drive-mount
 │   │                            #   state to highlight what's mounted on Drive A/B)
@@ -214,6 +220,7 @@ Explorer (parsing bytes read straight from disk).
 - Windows 10/11
 - [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
 - Visual Studio 2022+ **or** VS Code with the C# Dev Kit extension
+- [Git for Windows](https://git-scm.com/download/win) (optional at run time, for the Source Control features; the Git tests skip without it)
 
 ### Clone
 

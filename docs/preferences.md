@@ -2,7 +2,7 @@
 
 ![The Preferences window](../images/READYCode-Preferences.png)
 
-READYCode's settings live in one place: **Preferences > Settings...**, organized as a tree of categories on the left of the Settings window. This page walks through what each category controls.
+READYCode's settings live in one place: **Preferences > Settings...** (Ctrl+,), organized as a tree of categories on the left of the Settings window. This page walks through what each category controls.
 
 ## Application > General
 
@@ -57,6 +57,18 @@ READYCode's settings live in one place: **Preferences > Settings...**, organized
 - **Binary monitor host and port** - where READYCode connects to control VICE, defaulting to `127.0.0.1:6502`.
 
 See [Transferring to Hardware and Emulators](c64-ultimate-and-vice.md) for what these two integrations actually do.
+
+## Source Control > Git
+
+- **Enable source control** - turns on the Source Control panel, the branch name in the status bar and the Explorer's change markers. On by default.
+- **Git path** - the location of `git.exe`, with a Browse button. Leave it blank to find Git automatically: on your `PATH`, then in the usual Git for Windows install folders.
+- **Ask before discarding changes** - asks for confirmation before discarding changes. On by default.
+- **Save open files before committing** - saves open files in the repository that have unsaved changes before committing, so the commit includes them. On by default.
+- **When nothing is staged, offer to stage and commit all changes** - committing with nothing staged offers to stage everything first. When this is off, the commit stops and explains instead. On by default.
+- **Show changes in the Explorer** - colors changed files in the Explorer and shows their status letter. On by default.
+- **Hide .git folders in the Explorer** - keeps Git's own `.git` folder, where it stores the repository's history, out of the Explorer, so it isn't edited by accident. On by default, and applies even when source control is turned off.
+
+See [Source Control (Git)](source-control.md) for how these are used.
 
 ## Other things READYCode remembers
 

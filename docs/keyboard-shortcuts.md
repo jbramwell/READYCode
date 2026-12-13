@@ -65,8 +65,19 @@ A reference for every keyboard shortcut in READYCode, grouped by category. Most 
 | Ctrl+B | Toggle Primary Side Bar |
 | Ctrl+Alt+B | Toggle Secondary Side Bar |
 | Ctrl+Shift+E | Show Explorer |
+| Ctrl+Shift+G | Show Source Control |
+| Shift+Alt+Enter | Toggle Full Screen |
+| Ctrl+, | Open Settings (Preferences > Settings) |
 | Ctrl+Alt+V | Toggle Variables panel |
 | Alt+Z | Toggle Word Wrap |
+
+## Source Control
+
+| Shortcut | Action |
+| --- | --- |
+| Ctrl+Shift+G | Show the Source Control panel |
+| Ctrl+Enter | Commit (in the commit message box) |
+| Enter | Open the selected file's changes |
 
 ## Running your program
 

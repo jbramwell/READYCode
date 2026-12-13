@@ -143,4 +143,12 @@
          draggable viewport thumb, replacing the editor panes' own hidden scrollbars. -->
     <SolidColorBrush x:Key="ThemeCompareLocationPaneBg" Color="#E7E7F3"/>
 
+    <!-- Source Control: file name colours and status letters in the Source Control panel and
+         Explorer (modified, added, untracked, deleted, merge conflict), as in VS Code -->
+    <SolidColorBrush x:Key="ThemeGitModified"   Color="#895503"/>
+    <SolidColorBrush x:Key="ThemeGitAdded"      Color="#587C0C"/>
+    <SolidColorBrush x:Key="ThemeGitUntracked"  Color="#007100"/>
+    <SolidColorBrush x:Key="ThemeGitDeleted"    Color="#AD0707"/>
+    <SolidColorBrush x:Key="ThemeGitConflict"   Color="#AD0707"/>
+
 </ResourceDictionary>

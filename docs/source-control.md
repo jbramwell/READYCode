@@ -1,0 +1,168 @@
+# Source Control (Git)
+
+If your project folder is a Git repository, READYCode can show what you've changed, stage files and commit them without leaving the editor. It works much like the Source Control view in VS Code.
+
+## Requirements
+
+READYCode uses the Git you already have installed. It doesn't include Git itself. Install [Git for Windows](https://git-scm.com/download/win), then restart READYCode. READYCode looks for `git.exe` in three places, in this order:
+
+1. the path set in **Preferences > Source Control > Git**
+2. your `PATH`
+3. the usual Git for Windows install folders
+
+If Git isn't found, the Source Control panel says so and offers a link to download it.
+
+READYCode uses your normal Git configuration: your name and email, `.gitignore` files, line-ending settings and credential helpers all apply.
+
+## Opening the Source Control panel
+
+Click the branch icon in the left activity bar, or press **Ctrl+Shift+G**. A number on the icon shows how many files have changed. You can also use **Git > Commit or Stash...**.
+
+The panel follows the folder open in the Explorer:
+
+- **No folder open:** the panel offers **Open Folder**.
+- **The folder isn't in a repository:** the panel offers **Initialize Repository**, which runs `git init` in the folder.
+- **The folder is inside a repository:** the panel shows the repository's changes. The folder can be a subfolder of the repository. Changes anywhere in the repository are listed.
+
+## The status bar
+
+When a repository is open, the left end of the status bar shows the current branch. A `*` after the name means there are uncommitted changes. If the branch tracks a remote branch and they differ, `↓n ↑n` shows how many commits you are behind and ahead. Click the branch name to open the Source Control panel.
+
+When `HEAD` is detached, the status bar shows the short commit ID instead of a branch name.
+
+## Changes, Staged Changes and Merge Changes
+
+Changed files are listed in up to three sections:
+
+- **Merge Changes** - files with unresolved merge conflicts. Open the file, fix the conflict markers, save, and then stage it to mark it resolved.
+- **Staged Changes** - changes that the next commit will include.
+- **Changes** - changes in your files that aren't staged yet, including new files Git isn't tracking.
+
+Each file shows its name, its folder, and a status letter:
+
+| Letter | Meaning |
+| --- | --- |
+| M | Modified |
+| A | Added (new file staged for the first time) |
+| U | Untracked (new file Git doesn't know about yet) |
+| D | Deleted |
+| R | Renamed |
+| C | Copied |
+| ! | Conflict |
+
+Each section heading shows how many files it holds. Point at a heading to show buttons that act on the whole section:
+
+- **Stash Unstaged Changes** (Changes only) - sets the unstaged changes aside, including new files, and leaves the staged ones ready to commit. See [Stashing](#stashing).
+- **Open Changes** - opens the diff of every file in the section, each in its own tab. READYCode checks first if that's more than 10 tabs.
+- **Discard All Changes** (Changes only)
+- **Stage All Changes**, or **Unstage All Changes** on Staged Changes
+
+Point at a file to show buttons that stage it (**+**), unstage it (**−**) or discard its changes. Right-click a file for more options:
+
+- **Open Changes**
+- **Open File**
+- **Stage Changes**, **Unstage Changes** or **Discard Changes**
+- **Add to .gitignore**
+- **Reveal in File Explorer**
+
+To open a file's diff, click it (or select it and press Enter). To open the file itself, double-click it.
+
+### Viewing changes
+
+The diff opens in a compare tab, the same view as [comparing files](file-management.md):
+
+- For a file under **Changes**, it compares the staged version (or the last commit) with the file on disk.
+- For a file under **Staged Changes**, it compares the last commit with the staged version.
+
+Tokenized BASIC `.prg` files are compared as readable BASIC listings, and machine-language files are compared as disassembly, so you can see what really changed in a binary program. Opening the diff for the same file again reuses its tab. Other binary files, such as disk images, can't be compared.
+
+### Discarding changes
+
+Discarding a change can't be undone, so READYCode asks first. You can turn the question off in Preferences. When you discard a file Git isn't tracking yet, READYCode moves the file to the Recycle Bin instead of deleting it. Open tabs for the files are reloaded from disk.
+
+### Stashing
+
+**Stash Unstaged Changes** saves your unstaged changes and new files in a Git stash, and puts those files back as they were. What you've staged stays. This lets you commit part of your work while the rest is put away. **Pop Latest Stash** brings the stashed changes back and removes the stash. Both are in the **Git** menu and the panel's **...** menu.
+
+Open tabs are brought up to date as described in [Files changed on disk](file-management.md#files-changed-on-disk). If the stashed changes conflict with changes you've made since, Git keeps the stash and READYCode shows Git's message.
+
+## Committing
+
+Type a message in the box at the top of the panel, then press **Ctrl+Enter** or click **Commit**. The first line of the message is its summary.
+
+Before committing, READYCode does three things:
+
+- **Saves your work.** Git commits what's on disk, so READYCode first saves any open files in the repository that have unsaved changes. You can turn this off in Preferences.
+- **Checks what's staged.** If nothing is staged, READYCode offers to stage all your changes and commit them together. You can turn this off in Preferences.
+- **Checks for conflicts.** If a file still has merge conflicts, the commit stops until you resolve them.
+
+If Git doesn't know your name and email yet, READYCode asks for them. It saves them either for every repository on this computer or just for this one. Git records them in each commit you make.
+
+### Other ways to commit
+
+The arrow beside **Commit** opens a menu:
+
+- **Commit** - the same as the Commit button.
+- **Commit (Amend)** - replaces the last commit with one that also includes what's staged. If you've typed a message, it replaces the last commit's message; if the box is empty, the message is kept. If the last commit has already been pushed, READYCode warns you first: amending it means the next push is refused until you force-push from a terminal.
+- **Commit & Push** - commits, then pushes.
+- **Commit & Sync** - commits, then pulls and pushes.
+- **Commit & Create Pull Request** - commits, pushes, then opens GitHub's page for creating a pull request from your branch. This works for repositories on github.com. READYCode checks before committing, and stops if you're on the repository's default branch (such as `main`), because a pull request needs its changes on a separate branch.
+
+## Pushing, pulling and syncing
+
+These are in the **Git** menu and the panel's **...** menu:
+
+- **Fetch** - downloads new commits from the remotes without changing your files. The status bar then shows how far behind you are.
+- **Pull** - brings your branch up to date with its remote branch. Whether Git merges or rebases follows your own `pull.rebase` setting. If your branch and the remote branch have both changed and that setting isn't made, Git explains how to choose.
+- **Push** - uploads your commits. If the branch isn't on the remote yet, READYCode publishes it to `origin` (or the only remote) and sets it to track the new remote branch.
+- **Sync** - pulls, then pushes.
+
+When there's nothing to commit but your branch is ahead of or behind its remote branch, the Commit button becomes **Sync Changes**, with the number of commits to pull (↓) and push (↑).
+
+After a pull, open tabs are brought up to date as described in [Files changed on disk](file-management.md#files-changed-on-disk).
+
+While a fetch, pull, push or sync is running, a **Cancel** button appears in the status bar. Use it if the command is taking too long, for example when a server isn't responding. A command that can't continue also stops on its own after 5 minutes. If a cancelled pull leaves Git reporting that `index.lock` exists, make sure no other Git program is running, then delete `.git\index.lock`.
+
+Signing in to GitHub and other HTTPS servers is handled by Git Credential Manager, which comes with Git for Windows and shows its own sign-in window the first time.
+
+## The Git menu
+
+| Command | What it does |
+| --- | --- |
+| Commit or Stash... | Opens the Source Control panel, ready to type a commit message |
+| Stash Unstaged Changes | Sets aside unstaged changes and new files, keeping staged ones |
+| Pop Latest Stash | Brings back the most recent stash and removes it |
+| Fetch, Pull, Push, Sync | See [Pushing, pulling and syncing](#pushing-pulling-and-syncing) |
+| Refresh | Re-reads the repository status |
+| Open in File Explorer | Opens the repository's top folder in Windows File Explorer |
+| Open in Terminal | Opens Windows Terminal (or Command Prompt) in the repository's top folder |
+| Initialize Repository | Creates a new repository in the open folder (shown only when the folder isn't in one) |
+| Settings... | Opens Preferences > Source Control |
+
+READYCode doesn't switch or create branches, or list older stashes, yet. Use Git from a terminal for those. **Open in Terminal** opens one in the right folder. READYCode notices the changes Git makes and updates the panel.
+
+## Explorer decorations
+
+The Explorer colors changed files and shows their status letter, as the Source Control panel does. A folder containing changes shows a dot, colored by the most important change inside it (a conflict outranks a modification, which outranks a new file). You can turn this off in Preferences.
+
+The Explorer doesn't show the `.git` folder, where Git keeps the repository's history and settings, because editing files in it can damage the repository. To show it, turn off **Hide .git folders in the Explorer** in Preferences.
+
+## Keeping up to date
+
+READYCode watches the repository and updates the panel when files change, whether you save in READYCode, edit in another program or run Git yourself. It also updates when you switch back to READYCode from another window.
+
+## Folders that belong to another Windows account
+
+Git won't open a repository in a folder that belongs to a different Windows account, for example a folder created by another user, copied from another computer, or on an external drive. This protects you from a repository someone else set up, because Git can run programs named in a repository's settings. In this case the panel explains the problem and offers **Trust Folder**. Clicking it adds the folder to the `safe.directory` list in your global Git configuration, which is what Git's own message suggests.
+
+Trust the folder only if you know where its contents came from. If the folder is really yours, you can instead take ownership of it in its Windows **Properties > Security > Advanced**.
+
+## Limitations
+
+- READYCode works with the repository that contains the open folder. A repository nested inside it isn't shown separately.
+- When a repository has more than 5,000 changes in one section, only the first 5,000 are listed. That many changes usually means a `.gitignore` is missing.
+- SSH keys protected by a passphrase can't be unlocked from READYCode. Use an SSH agent such as the OpenSSH Authentication Agent service. If READYCode would need a passphrase, use **Cancel** in the status bar.
+
+---
+
+[Back to Documentation Home](README.md)

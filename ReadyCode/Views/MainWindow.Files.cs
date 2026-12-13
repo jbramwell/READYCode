@@ -573,8 +573,10 @@ public partial class MainWindow
 
     private void FileExit_Click(object sender, RoutedEventArgs e) => Close();
 
+    // Called whenever a file has just been opened or saved.
     private void TrackRecentFile(string path)
     {
+        RememberDiskState(path);
         ViewModel.Settings.AddRecentFile(path);
         ViewModel.Settings.Save();
         RefreshRecentFiles();

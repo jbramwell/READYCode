@@ -158,4 +158,12 @@
          ThemeEditorBg (D1), the same "elevate the panel one step" treatment as the other themes. -->
     <SolidColorBrush x:Key="ThemeCompareLocationPaneBg" Color="#4A3D95"/>
 
+    <!-- Source Control: file name colours and status letters in the Source Control panel and
+         Explorer (modified, added, untracked, deleted, merge conflict), as in VS Code -->
+    <SolidColorBrush x:Key="ThemeGitModified"   Color="#EEEE77"/>
+    <SolidColorBrush x:Key="ThemeGitAdded"      Color="#AAFF66"/>
+    <SolidColorBrush x:Key="ThemeGitUntracked"  Color="#AAFF66"/>
+    <SolidColorBrush x:Key="ThemeGitDeleted"    Color="#FF9999"/>
+    <SolidColorBrush x:Key="ThemeGitConflict"   Color="#FFB066"/>
+
 </ResourceDictionary>
