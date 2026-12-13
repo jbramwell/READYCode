@@ -14,4 +14,10 @@ public enum EditorLanguage
 
     /// <summary>Standard 6502 assembly source.</summary>
     Asm,
+
+    /// <summary>
+    /// Ordinary text, such as a Markdown README: shown in a regular font, typed and saved
+    /// exactly as written, with none of the BASIC or assembly features.
+    /// </summary>
+    PlainText,
 }

@@ -132,9 +132,16 @@ public class FileTreeItem : INotifyPropertyChanged
     public C64UFileKind Kind { get; }
 
     /// <summary>
+    /// Gets whether this is a Markdown file (.md or .markdown), which opens as plain text and
+    /// shows an "MD" badge.
+    /// </summary>
+    public bool IsMarkdown => !IsFolder && Kind == C64UFileKind.Other
+        && LanguageClassifier.Classify(FullPath) == EditorLanguage.PlainText;
+
+    /// <summary>
     /// Gets the short type badge shown right-aligned next to this item's name (e.g. "D64",
-    /// "PRG", "BAS", "ML"), or null for kinds that don't show one (folders and unrecognized
-    /// file types).
+    /// "PRG", "BAS", "ML", "MD"), or null for kinds that don't show one (folders and
+    /// unrecognized file types).
     /// </summary>
     public string? Badge => Kind switch
     {
@@ -144,6 +151,7 @@ public class FileTreeItem : INotifyPropertyChanged
         C64UFileKind.Bas => "BAS",
         C64UFileKind.Ml => "ML",
         C64UFileKind.Asm => "ASM",
+        C64UFileKind.Other when IsMarkdown => "MD",
         _ => null,
     };
 

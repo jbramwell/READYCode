@@ -1733,6 +1733,13 @@ public class MainViewModel : INotifyPropertyChanged
     {
         asmResult = null;
 
+        if (ActiveTab!.Language == EditorLanguage.PlainText)
+        {
+            SetStatus($"{ActiveTab.FileName} is a text file, not a program, so there's nothing to run.", StatusType.Warning);
+            prgData = null;
+            return false;
+        }
+
         if (ActiveTab!.Language == EditorLanguage.Asm)
         {
             asmResult = new Asm6502Assembler().Assemble(

@@ -61,6 +61,8 @@
     <SolidColorBrush x:Key="ThemeBadgeAsmFg"  Color="#000000"/>
     <SolidColorBrush x:Key="ThemeBadgeBasBg"  Color="#EB8865"/>
     <SolidColorBrush x:Key="ThemeBadgeBasFg"  Color="#000000"/>
+    <SolidColorBrush x:Key="ThemeBadgeMdBg"   Color="#5BA4CF"/>
+    <SolidColorBrush x:Key="ThemeBadgeMdFg"   Color="#000000"/>
 
     <!-- Status Bar -->
     <SolidColorBrush x:Key="ThemeStatusBarBg"     Color="#2C2C2C"/>

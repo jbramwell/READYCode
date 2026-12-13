@@ -376,6 +376,8 @@ public class PrgConverterTests
     [InlineData(EditorLanguage.Basic, "noextension", true)]
     [InlineData(EditorLanguage.Asm, "program.asm", false)]
     [InlineData(EditorLanguage.Asm, "program.bas", false)]
+    [InlineData(EditorLanguage.PlainText, "README.md", false)]
+    [InlineData(EditorLanguage.PlainText, "notes.prg", false)]
     public void ShouldTokenizeOnSave_ReturnsExpected(EditorLanguage language, string filePath, bool expected)
     {
         Assert.Equal(expected, PrgConverter.ShouldTokenizeOnSave(language, filePath));

@@ -122,7 +122,8 @@ public class SourcePrinter
 
     private FlowDocument BuildFlowDocument(string text, double pageWidth, double pageHeight, EditorLanguage language)
     {
-        bool isAsm = language == EditorLanguage.Asm;
+        // Only BASIC is PETSCII; assembly and plain text print in an ordinary font.
+        bool isAsm = language != EditorLanguage.Basic;
         var margins = _pageSettings.DefaultPageSettings.Margins;
         var document = new FlowDocument
         {

@@ -18,6 +18,10 @@ public class LanguageClassifierTests
     [InlineData("code.s", EditorLanguage.Asm)]
     [InlineData("code.bas", EditorLanguage.Basic)]
     [InlineData("code.prg", EditorLanguage.Basic)]
+    [InlineData("README.md", EditorLanguage.PlainText)]
+    [InlineData("notes.markdown", EditorLanguage.PlainText)]
+    [InlineData(@"C:\src\Project\README.MD", EditorLanguage.PlainText)]
+    [InlineData("listing.txt", EditorLanguage.Basic)] // READYCode exports BASIC listings as .txt
     [InlineData("noextension", EditorLanguage.Basic)]
     [InlineData("", EditorLanguage.Basic)]
     public void Classify_ByExtension_ReturnsExpectedLanguage(string nameOrPath, EditorLanguage expected)

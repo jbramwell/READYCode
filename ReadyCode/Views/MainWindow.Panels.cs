@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Moonspace Labs, LLC
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -180,7 +181,13 @@ public partial class MainWindow
 
         string byteLabel, byteValue, byteDescription;
 
-        if (ViewModel.ActiveTab?.Language == EditorLanguage.Asm)
+        if (ViewModel.ActiveTab?.Language == EditorLanguage.PlainText)
+        {
+            byteLabel = "Bytes";
+            byteValue = $"{Encoding.UTF8.GetByteCount(text):N0}";
+            byteDescription = "The file's size on disk when saved (UTF-8).";
+        }
+        else if (ViewModel.ActiveTab?.Language == EditorLanguage.Asm)
         {
             var asmResult = new Asm6502Assembler().Assemble(
                 text, ViewModel.Settings.AsmOutputMode == "Standalone", (ushort)ViewModel.Settings.AsmDefaultOriginAddress);

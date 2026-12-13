@@ -77,9 +77,14 @@ public partial class MainWindow
     // numbers; for assembly, whatever Asm6502Assembler reports as errors.
     private void RunDiagnostics(AssemblyResult? asmResult = null)
     {
-        bool isAsm = ViewModel.ActiveTab?.Language == EditorLanguage.Asm;
+        var language = ViewModel.ActiveTab?.Language;
         _currentDiagnostics = Editor.Document != null && ViewModel.Settings.EnableLinting && !Editor.IsReadOnly
-            ? (isAsm ? AsmDiagnostics.Analyze(Editor.Document.Text, asmResult) : BasicDiagnostics.Analyze(Editor.Document.Text))
+            ? language switch
+            {
+                EditorLanguage.Asm   => AsmDiagnostics.Analyze(Editor.Document.Text, asmResult),
+                EditorLanguage.Basic => BasicDiagnostics.Analyze(Editor.Document.Text),
+                _                    => Array.Empty<EditorDiagnostic>(),
+            }
             : Array.Empty<EditorDiagnostic>();
         _errorSquiggleRenderer.SetDiagnostics(_currentDiagnostics);
         Editor.TextArea.TextView.Redraw();
@@ -212,10 +217,18 @@ public partial class MainWindow
     private void RunFolding()
     {
         if (_foldingManager == null || Editor.Document == null) return;
-        if (ViewModel.ActiveTab?.Language == EditorLanguage.Asm)
-            _asmFoldingStrategy.UpdateFoldings(_foldingManager, Editor.Document);
-        else
-            _foldingStrategy.UpdateFoldings(_foldingManager, Editor.Document);
+        switch (ViewModel.ActiveTab?.Language)
+        {
+            case EditorLanguage.Asm:
+                _asmFoldingStrategy.UpdateFoldings(_foldingManager, Editor.Document);
+                break;
+            case EditorLanguage.PlainText:
+                _foldingManager.Clear(); // nothing to fold in plain text
+                break;
+            default:
+                _foldingStrategy.UpdateFoldings(_foldingManager, Editor.Document);
+                break;
+        }
     }
 
     // Snapshots which folds are currently collapsed onto the tab being switched away from, so
@@ -276,7 +289,7 @@ public partial class MainWindow
     {
         var variables = ViewModel.Variables;
         var document = Editor.Document;
-        if (document == null || ViewModel.ActiveTab?.IsHexMode == true || ViewModel.ActiveTab?.Language == EditorLanguage.Asm)
+        if (document == null || ViewModel.ActiveTab?.IsHexMode == true || ViewModel.ActiveTab?.Language is EditorLanguage.Asm or EditorLanguage.PlainText)
         {
             variables.Clear();
             return;

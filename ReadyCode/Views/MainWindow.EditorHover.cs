@@ -25,6 +25,9 @@ public partial class MainWindow
     // unquoted value in a DATA statement's argument list (those are literals, not references).
     private void Editor_MouseHover(object sender, MouseEventArgs e)
     {
+        // Plain text has no keywords, variables or symbols to explain.
+        if (ViewModel.ActiveTab?.Language == EditorLanguage.PlainText) { CloseHoverToolTip(); return; }
+
         var position = GetHoverPosition(e.GetPosition(Editor));
         if (position == null) { CloseHoverToolTip(); return; }
 

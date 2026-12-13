@@ -686,7 +686,7 @@ public partial class MainWindow : Window
     // Gates commands that run BASIC-specific text transforms (prettify/minify/renumber, GOTO
     // navigation, REM comment toggling) and would corrupt or misparse assembly source.
     private bool HasNonEmptyBasicActiveTab() =>
-        HasNonEmptyActiveTab() && ViewModel.ActiveTab?.Language != EditorLanguage.Asm;
+        HasNonEmptyActiveTab() && ViewModel.ActiveTab?.Language == EditorLanguage.Basic;
 
     // Gates Format Code, the assembly counterpart of the BASIC-only commands above.
     private bool HasNonEmptyAsmActiveTab() =>
@@ -870,9 +870,9 @@ public partial class MainWindow : Window
     // of ApplyEditorAppearance's one-time-refresh values, this also needs to be re-applied
     // whenever the active tab's language changes, not just on startup/theme change/Settings close.
     private int ActiveColumnGuideColumn() =>
-        ViewModel.ActiveTab?.Language == EditorLanguage.Asm
-            ? ViewModel.Settings.AsmColumnGuideColumn
-            : ViewModel.Settings.BasicColumnGuideColumn;
+        ViewModel.ActiveTab?.Language == EditorLanguage.Basic
+            ? ViewModel.Settings.BasicColumnGuideColumn
+            : ViewModel.Settings.AsmColumnGuideColumn; // plain text isn't tied to the C64's 40/80 columns
 
     private void UpdateColumnRulerPosition()
     {

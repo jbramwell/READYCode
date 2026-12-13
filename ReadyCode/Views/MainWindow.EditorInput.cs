@@ -205,6 +205,10 @@ public partial class MainWindow
 
         if (!isEnter && !isSpaceOrTab) return;
 
+        // Line-number padding and auto-numbering are BASIC's - a Markdown "1. item" list or an
+        // assembly line starting with a number must be left alone.
+        if (ViewModel.ActiveTab?.Language != EditorLanguage.Basic) return;
+
         var document = Editor.Document;
         var line = document.GetLineByOffset(Editor.CaretOffset);
         string lineText = document.GetText(line);
@@ -423,8 +427,9 @@ public partial class MainWindow
     {
         // C64 BASIC is upper case by default - force typed text to match, unless Shift or Caps
         // Lock makes it "shifted" (see ApplyC64Shift). Assembly source case is significant
-        // (labels, comments) - leave it to AvalonEdit's normal input handling.
-        if (ViewModel.ActiveTab?.Language == EditorLanguage.Asm) return;
+        // (labels, comments), and plain text is typed as is - leave both to AvalonEdit's normal
+        // input handling.
+        if (ViewModel.ActiveTab?.Language != EditorLanguage.Basic) return;
 
         e.Handled = true;
 
@@ -518,7 +523,7 @@ public partial class MainWindow
             return;
         }
 
-        if (ViewModel.ActiveTab?.Language == EditorLanguage.Asm) return; // preserve pasted case for assembly
+        if (ViewModel.ActiveTab?.Language != EditorLanguage.Basic) return; // preserve pasted case for assembly and plain text
 
         string text = (string)e.DataObject.GetData(DataFormats.Text);
         e.DataObject = new DataObject(text.ToUpperInvariant());
@@ -693,16 +698,22 @@ public partial class MainWindow
     // Returns completion entries matching prefix from whichever provider matches the active
     // tab's language, so ghost text/Ctrl+Space never mixes BASIC keywords and assembly mnemonics.
     private List<KeywordCompletionData> GetCompletionMatches(string prefix) =>
-        ViewModel.ActiveTab?.Language == EditorLanguage.Asm
-            ? AsmCompletionProvider.GetMatches(prefix)
-            : BasicCompletionProvider.GetMatches(prefix);
+        ViewModel.ActiveTab?.Language switch
+        {
+            EditorLanguage.Asm       => AsmCompletionProvider.GetMatches(prefix),
+            EditorLanguage.PlainText => [],
+            _                        => BasicCompletionProvider.GetMatches(prefix),
+        };
 
     // Returns every completion entry for the active tab's language, alphabetically - used for
     // the Ctrl+Space "no prefix typed yet" fallback.
     private List<KeywordCompletionData> GetAllCompletionItems() =>
-        ViewModel.ActiveTab?.Language == EditorLanguage.Asm
-            ? [.. AsmCompletionProvider.AllItems.OrderBy(i => i.Text, StringComparer.OrdinalIgnoreCase)]
-            : [.. BasicCompletionProvider.AllItems.OrderBy(i => i.Text, StringComparer.OrdinalIgnoreCase)];
+        ViewModel.ActiveTab?.Language switch
+        {
+            EditorLanguage.Asm       => [.. AsmCompletionProvider.AllItems.OrderBy(i => i.Text, StringComparer.OrdinalIgnoreCase)],
+            EditorLanguage.PlainText => [],
+            _                        => [.. BasicCompletionProvider.AllItems.OrderBy(i => i.Text, StringComparer.OrdinalIgnoreCase)],
+        };
 
     #endregion
 }

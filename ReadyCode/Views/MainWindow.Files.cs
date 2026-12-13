@@ -440,6 +440,9 @@ public partial class MainWindow
         if (tab?.Language == EditorLanguage.Asm)
             return ("6502 Assembly (*.asm;*.s)|*.asm;*.s|All Files (*.*)|*.*", ".asm");
 
+        if (tab?.Language == EditorLanguage.PlainText)
+            return ("Markdown (*.md)|*.md;*.markdown|All Files (*.*)|*.*", ".md");
+
         if (tab?.Kind == C64UFileKind.Bas)
             return ("BASIC Source (*.bas)|*.bas|Commodore 64 Programs (*.prg)|*.prg|All Files (*.*)|*.*", ".bas");
 

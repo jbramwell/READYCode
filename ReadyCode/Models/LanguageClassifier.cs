@@ -13,13 +13,15 @@ namespace ReadyCode.Models;
 public static class LanguageClassifier
 {
     /// <summary>
-    /// Classifies a file by its name or path's extension. Any extension other than ".asm"/".s"
-    /// (including no extension, e.g. a blank untitled tab) is classified as BASIC.
+    /// Classifies a file by its name or path's extension: ".asm"/".s" is assembly, ".md" and
+    /// ".markdown" are plain text, and anything else (including no extension, e.g. a blank
+    /// untitled tab, and ".txt", which READYCode exports BASIC listings as) is BASIC.
     /// </summary>
     public static EditorLanguage Classify(string nameOrPath) =>
         Path.GetExtension(nameOrPath).ToLowerInvariant() switch
         {
             ".asm" or ".s" => EditorLanguage.Asm,
+            ".md" or ".markdown" => EditorLanguage.PlainText,
             _ => EditorLanguage.Basic,
         };
 }

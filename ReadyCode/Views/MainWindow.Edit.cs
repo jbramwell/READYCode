@@ -620,7 +620,7 @@ public partial class MainWindow
     {
         if (ViewModel.ActiveTab?.Language == EditorLanguage.Asm)
             ExecuteGoToAsmDefinition();
-        else
+        else if (ViewModel.ActiveTab?.Language == EditorLanguage.Basic)
             ExecuteGoToGotoTarget();
     }
 

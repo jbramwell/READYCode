@@ -7,9 +7,9 @@ using Xunit;
 namespace ReadyCode.Tests;
 
 /// <summary>
-/// Tests for <see cref="FileTreeItem.IsHiddenEntry"/>, which keeps ".git" out of the Explorer.
+/// Tests for how <see cref="FileTreeItem"/> lists entries: hiding ".git", and the Markdown badge.
 /// </summary>
-public class FileTreeHiddenEntryTests
+public class FileTreeItemListingTests
 {
     #region Public Methods
 
@@ -23,6 +23,20 @@ public class FileTreeHiddenEntryTests
     public void IsHiddenEntry_HidesOnlyGitItself(string path, bool hidden)
     {
         Assert.Equal(hidden, FileTreeItem.IsHiddenEntry(path));
+    }
+
+    [Theory]
+    [InlineData(@"C:\src\Project\README.md", false, "MD")]
+    [InlineData(@"C:\src\Project\notes.MARKDOWN", false, "MD")]
+    [InlineData(@"C:\src\Project\docs.md", true, null)]
+    [InlineData(@"C:\src\Project\listing.txt", false, null)]
+    [InlineData(@"C:\src\Project\GAME.BAS", false, "BAS")]
+    public void Badge_MarkdownFilesShowMd(string path, bool isFolder, string? expected)
+    {
+        var item = new FileTreeItem(path, isFolder);
+
+        Assert.Equal(expected, item.Badge);
+        Assert.Equal(expected == "MD", item.IsMarkdown);
     }
 
     [Fact]

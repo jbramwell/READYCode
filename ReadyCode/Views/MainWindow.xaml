@@ -1572,6 +1572,17 @@
                                         Property="BorderBrush"
                                         Value="{DynamicResource ThemeBadgeBasBg}"/>
                             </MultiDataTrigger>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding RelativeSource={RelativeSource Self}, Path=IsSelected}"
+                                            Value="True"/>
+                                    <Condition Binding="{Binding Language}"
+                                            Value="PlainText"/>
+                                </MultiDataTrigger.Conditions>
+                                <Setter TargetName="TopAccent"
+                                        Property="BorderBrush"
+                                        Value="{DynamicResource ThemeBadgeMdBg}"/>
+                            </MultiDataTrigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
@@ -3182,10 +3193,10 @@
                                                     Property="Visibility"
                                                     Value="Visible"/>
                                         </DataTrigger>
-                                        <!-- Color the type badge by kind: blue for disk images, green for
-                                         confirmed BASIC, orange for machine language, purple for assembly
-                                         source, pastel purple for plain-text BASIC source (.bas). Any
-                                         other kind keeps the default neutral badge background set above. -->
+                                        <!-- Color the type badge by kind (each theme picks its own shades):
+                                         disk images, confirmed BASIC, machine language, assembly source,
+                                         plain-text BASIC source (.bas) and Markdown. Any other kind keeps
+                                         the default neutral badge background set above. -->
                                         <DataTrigger Binding="{Binding Kind}"
                                                 Value="D64">
                                             <Setter TargetName="badgeBorder"
@@ -3239,6 +3250,15 @@
                                             <Setter TargetName="badgeText"
                                                     Property="Foreground"
                                                     Value="{DynamicResource ThemeBadgeBasFg}"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding IsMarkdown}"
+                                                Value="True">
+                                            <Setter TargetName="badgeBorder"
+                                                    Property="Background"
+                                                    Value="{DynamicResource ThemeBadgeMdBg}"/>
+                                            <Setter TargetName="badgeText"
+                                                    Property="Foreground"
+                                                    Value="{DynamicResource ThemeBadgeMdFg}"/>
                                         </DataTrigger>
                                         <!-- Highlights the file currently pending as the "left" side of a File
                                          Compare (see MainViewModel.PendingCompareFile). -->

@@ -190,6 +190,18 @@ public partial class MainWindow
 
             Editor.TextArea.LeftMargins.Remove(_breakpointMargin);
         }
+        else if (language == EditorLanguage.PlainText)
+        {
+            // No colorizers: just the text, with an editor line-number gutter as for assembly -
+            // minus any memory addresses an assembly tab left in it.
+            if (!Editor.TextArea.LeftMargins.Contains(_asmLineNumberMargin))
+                Editor.TextArea.LeftMargins.Insert(0, _asmLineNumberMargin);
+            _asmLineNumberMargin.LineAddresses = null;
+            _asmLineNumberMargin.InvalidateMeasure();
+            _asmLineNumberMargin.InvalidateVisual();
+
+            Editor.TextArea.LeftMargins.Remove(_breakpointMargin);
+        }
         else
         {
             transformers.Add(_lineNumberColorizer);
@@ -210,13 +222,14 @@ public partial class MainWindow
         transformers.Add(_findHighlightColorizer);
 
         bool isAsm = language == EditorLanguage.Asm;
+        bool isBasic = language == EditorLanguage.Basic;
 
         // BASIC (.bas and .prg alike) always uses the PETSCII font with glyph substitution on,
-        // since either can contain real PETSCII control/graphics characters; assembly always
-        // uses Consolas with substitution off, since assembly/plain source must never be
+        // since either can contain real PETSCII control/graphics characters; assembly and plain
+        // text always use Consolas with substitution off, since they must never be
         // reinterpreted as PETSCII bytes.
-        Editor.FontFamily = isAsm ? EditorFonts.Consolas : EditorFonts.Petscii;
-        _petsciiGlyphGenerator.IsAsmMode = isAsm;
+        Editor.FontFamily = isBasic ? EditorFonts.Petscii : EditorFonts.Consolas;
+        _petsciiGlyphGenerator.IsAsmMode = !isBasic;
         Editor.TextArea.TextView.Redraw();
         VariablesPanel.Visibility = isAsm ? Visibility.Collapsed : Visibility.Visible;
         SymbolsPanel.Visibility = isAsm ? Visibility.Visible : Visibility.Collapsed;
@@ -224,24 +237,25 @@ public partial class MainWindow
         // Minify/Prettify/Renumber are BASIC-only text transforms that would corrupt assembly
         // source (same reasoning as HasNonEmptyBasicActiveTab) - hidden entirely for Asm rather
         // than just disabled, with Format Code (the Asm counterpart) shown in their place.
-        MinifyMenuItem.Visibility = isAsm ? Visibility.Collapsed : Visibility.Visible;
-        PrettifyMenuItem.Visibility = isAsm ? Visibility.Collapsed : Visibility.Visible;
-        RenumberMenuItem.Visibility = isAsm ? Visibility.Collapsed : Visibility.Visible;
+        MinifyMenuItem.Visibility = isBasic ? Visibility.Visible : Visibility.Collapsed;
+        PrettifyMenuItem.Visibility = isBasic ? Visibility.Visible : Visibility.Collapsed;
+        RenumberMenuItem.Visibility = isBasic ? Visibility.Visible : Visibility.Collapsed;
         FormatMenuItem.Visibility = isAsm ? Visibility.Visible : Visibility.Collapsed;
 
         // The BASIC Keywords / ASM Mnemonics activity-bar buttons only make sense for their
         // matching language - hide whichever doesn't apply, closing its panel first if it was
         // the one currently open (setting IsChecked here doesn't raise Click, so the panel
         // must be closed explicitly rather than relying on AsmKeywordsToggle_Click etc).
-        BasicKeywordsToggle.Visibility = isAsm ? Visibility.Collapsed : Visibility.Visible;
+        // Plain text shows neither.
+        BasicKeywordsToggle.Visibility = isBasic ? Visibility.Visible : Visibility.Collapsed;
         AsmKeywordsToggle.Visibility = isAsm ? Visibility.Visible : Visibility.Collapsed;
-        if (isAsm && BasicKeywordsToggle.IsChecked == true)
+        if (!isBasic && BasicKeywordsToggle.IsChecked == true)
         {
             BasicKeywordsToggle.IsChecked = false;
             CloseRightPanel(BasicKeywordsPanel);
             ViewModel.IsRightPanelOpen = RightPanelToggles.Any(t => t.Toggle.IsChecked == true);
         }
-        else if (!isAsm && AsmKeywordsToggle.IsChecked == true)
+        if (!isAsm && AsmKeywordsToggle.IsChecked == true)
         {
             AsmKeywordsToggle.IsChecked = false;
             CloseRightPanel(AsmKeywordsPanel);
