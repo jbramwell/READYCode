@@ -211,22 +211,6 @@ public class MainViewModel : INotifyPropertyChanged
     }
 
     /// <summary>
-    /// Gets or sets whether the Variable Explorer section is shown below the Folder/C64U tree.
-    /// Changes are persisted to settings immediately.
-    /// </summary>
-    public bool ShowVariableExplorer
-    {
-        get => Settings.ShowVariableExplorer;
-        set
-        {
-            if (Settings.ShowVariableExplorer == value) return;
-            Settings.ShowVariableExplorer = value;
-            OnPropertyChanged();
-            Settings.Save();
-        }
-    }
-
-    /// <summary>
     /// Gets or sets whether the bottom panel is open with its Debug (Variables/Breakpoints/Call
     /// Stack) tab active. Setting true opens the panel and switches to Debug; setting false
     /// closes the panel, but only if Debug was the tab actually showing - unchecking the menu

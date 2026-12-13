@@ -233,6 +233,8 @@ public partial class MainWindow
         Editor.TextArea.TextView.Redraw();
         VariablesPanel.Visibility = isAsm ? Visibility.Collapsed : Visibility.Visible;
         SymbolsPanel.Visibility = isAsm ? Visibility.Visible : Visibility.Collapsed;
+        // The Variables tab lists an assembly file's symbols instead.
+        VariablesToggle.ToolTip = isAsm ? "Symbols (Ctrl+Alt+V)" : "Variables (Ctrl+Alt+V)";
 
         // Minify/Prettify/Renumber are BASIC-only text transforms that would corrupt assembly
         // source (same reasoning as HasNonEmptyBasicActiveTab) - hidden entirely for Asm rather

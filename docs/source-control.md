@@ -184,6 +184,26 @@ If they conflict, the merge stops. The conflicting files are listed under **Merg
 
 **Git > Manage Branches...** lists every local and remote branch, with buttons to **Switch To**, create a **New Branch...**, **Rename...**, **Merge into Current** and **Delete...** (or **Delete from Remote...** for a remote branch). Type in the box at the top to filter the list. Double-click a branch to switch to it.
 
+## The Graph
+
+The **Graph** section at the bottom of the Source Control panel shows the commit history as a graph, as VS Code does. Each row is a commit: its message and author, with a dot in a colored lane. Lines between the dots show where branches split off and merge back. Labels on the right show the branches and tags pointing at a commit: the current branch in blue, remote branches (such as `origin/main`) with a cloud, and tags with a tag icon. The checked-out commit has a hollow dot and its message is in bold. Hover over a commit to see its author, date and ID.
+
+- **Click a commit** to list the files it changed beneath it; click it again to hide them. For a merge, those are the files the merge brought in. The keyboard works too: Right and Left arrows show and hide the files, and Enter toggles them.
+- **Click a file** (or press Enter on it) to open a tab comparing the file before and after the commit. As elsewhere, `.prg` files compare as BASIC listings and `.ml` files as disassembly.
+- **Right-click a commit** to **Copy Commit ID**, **Copy Commit Message**, or **Create Branch...** starting at that commit.
+- **Load More Commits...** at the bottom reads older commits, 50 at a time.
+
+The buttons on the Graph heading:
+
+| Button | What it does |
+| --- | --- |
+| Branch (shows **Auto**) | Chooses which commits the graph shows: **Auto** (the current branch and its upstream), **All Branches**, or one branch you choose |
+| Go to Current History Item | Scrolls to and selects the checked-out commit |
+| Fetch, Pull, Push | The same as in the Git menu. See [Pushing, pulling and syncing](#pushing-pulling-and-syncing) |
+| Refresh | Reads the graph again |
+
+The graph updates by itself after you commit, switch branches, pull, push or fetch. Click the **Graph** heading to collapse or expand the section, and drag the bar above it to share the panel's height between the changes and the graph.
+
 ## Cloning a repository
 
 To get a copy of a repository from GitHub or another server, use **Git > Clone Repository...**, or the **Clone Repository** button in the Source Control panel when no repository is open.

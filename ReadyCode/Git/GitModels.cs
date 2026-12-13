@@ -379,3 +379,29 @@ public enum GitMergeOutcome
     /// <summary>The merge stopped with conflicts to resolve.</summary>
     Conflicts,
 }
+
+/// <summary>
+/// One commit in a branch's history, from <see cref="GitRepository.GetLogAsync"/>.
+/// </summary>
+/// <param name="Id">The full commit ID.</param>
+/// <param name="ShortId">The abbreviated ID Git shows.</param>
+/// <param name="ParentIds">The parents' full IDs: none for the first commit, two or more for a merge.</param>
+/// <param name="AuthorName">Who wrote it.</param>
+/// <param name="AuthorEmail">Their email address.</param>
+/// <param name="Authored">When it was written.</param>
+/// <param name="Refs">Branches and tags pointing at it, such as <c>main</c>, <c>origin/main</c> or <c>tag: v1.0</c>.</param>
+/// <param name="HeadBranch">The branch HEAD is on, if HEAD points at this commit; "HEAD" when detached here; otherwise null.</param>
+/// <param name="Subject">The first line of its message.</param>
+public sealed record GitCommit(string Id, string ShortId, IReadOnlyList<string> ParentIds, string AuthorName, string AuthorEmail,
+    DateTimeOffset Authored, IReadOnlyList<string> Refs, string? HeadBranch, string Subject)
+{
+    /// <summary>Gets whether it's a merge commit (more than one parent).</summary>
+    public bool IsMerge => ParentIds.Count > 1;
+}
+
+/// <summary>
+/// One file a commit changes, compared with its first parent.
+/// </summary>
+/// <param name="Path">The file's path relative to the repository root, with forward slashes.</param>
+/// <param name="Status">What the commit did to it: Added, Modified or Deleted.</param>
+public sealed record GitCommitFile(string Path, GitDisplayStatus Status);

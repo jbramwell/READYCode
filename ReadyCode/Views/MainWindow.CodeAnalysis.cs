@@ -656,25 +656,5 @@ public partial class MainWindow
         ViewModel.SetStatus($"Renamed FN {oldName} to FN {newName} ({occurrences.Count} occurrence{(occurrences.Count == 1 ? "" : "s")}).");
     }
 
-    // Shows/hides the Variable Explorer section, reclaiming its space for Explorer/C64U above it
-    // when hidden (FolderTreeRow becomes "*" instead of its persisted fixed height) and restoring
-    // the persisted split when shown again. Clamped defensively (not just relying on the
-    // RowDefinition's own MinHeight) so a bad persisted value can't leave the Variable Explorer
-    // effectively inaccessible after a restart.
-    private void ApplyVariableExplorerVisibility()
-    {
-        bool show = ViewModel.Settings.ShowVariableExplorer;
-
-        VariablesPanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-        ExplorerRowSplitter.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-        // MinHeight still reserves space for a Collapsed row's content, leaving a blank gap -
-        // must be cleared too, not just Height.
-        VariablesRow.MinHeight = show ? 60 : 0;
-        VariablesRow.Height = show ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
-        FolderTreeRow.Height = show
-            ? new GridLength(Math.Clamp(ViewModel.Settings.ExplorerFolderTreeHeight, 60, 600))
-            : new GridLength(1, GridUnitType.Star);
-    }
-
     #endregion
 }

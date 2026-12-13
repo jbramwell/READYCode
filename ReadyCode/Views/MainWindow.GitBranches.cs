@@ -123,7 +123,7 @@ public partial class MainWindow
             case GitBranchPickerChoice.CreateFrom:
                 var from = await PickBranchAsync(this, "Select the branch to create the new branch from", offerCreate: false);
                 if (from?.Branch is { } baseBranch)
-                    await NewBranchAsync(this, baseBranch, result.Text);
+                    await NewBranchAsync(this, baseBranch.Name, result.Text);
                 break;
         }
     }
@@ -149,7 +149,7 @@ public partial class MainWindow
         var actions = new GitBranchActions(
             LoadBranchesAsync,
             SwitchToBranchAsync,
-            (owner, basedOn) => NewBranchAsync(owner, basedOn, string.Empty),
+            (owner, basedOn) => NewBranchAsync(owner, basedOn?.Name, string.Empty),
             (owner, branch) => RenameBranchAsync(owner, branch.Name),
             MergeBranchAsync,
             DeleteBranchAsync);
@@ -180,14 +180,14 @@ public partial class MainWindow
     }
 
     // New Branch: asks for a name and what to base it on, then creates it (and normally switches).
-    private async Task NewBranchAsync(Window owner, GitBranch? basedOn, string initialName)
+    private async Task NewBranchAsync(Window owner, string? basedOn, string initialName)
     {
         if (_gitRepository is not { } repository || ViewModel.IsGitBusy) return;
 
         // The current branch as a starting point means "from HEAD", which also works on a branch
         // with no commits yet, where naming the branch wouldn't.
         string current = _gitBranchHead ?? "HEAD";
-        var dialog = new GitBranchNameDialog(initialName, basedOn?.Name ?? current,
+        var dialog = new GitBranchNameDialog(initialName, basedOn ?? current,
             async () => (await PickBranchAsync(owner, "Select the branch to create the new branch from", offerCreate: false))?.Branch?.Name,
             name => repository.ValidateBranchNameAsync(name))
         {

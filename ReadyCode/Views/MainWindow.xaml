@@ -2390,8 +2390,9 @@
                           Command="{Binding ViewExplorerCommand}"
                           InputGestureText="Ctrl+Shift+E"/>
                 <MenuItem Header="_Variables"
-                          IsCheckable="True"
-                          IsChecked="{Binding ViewModel.ShowVariableExplorer, Mode=TwoWay}"
+                          IsCheckable="False"
+                          IsChecked="{Binding IsChecked, ElementName=VariablesToggle, Mode=OneWay}"
+                          Command="{Binding ViewVariablesCommand}"
                           InputGestureText="Ctrl+Alt+V"/>
                 <MenuItem Header="_Debug Panel"
                           IsCheckable="True"
@@ -3110,19 +3111,9 @@
                 </StackPanel>
             </Border>
 
-            <!-- Left panel column: Explorer/C64U (mutually exclusive, toggled) on top, Variable
-                 Explorer always visible below - independent of which of those two is active. -->
+            <!-- Left panel column: Explorer, C64U, Search or Source Control (one at a time). -->
             <Grid x:Name="ExplorerColumnGrid"
                     Grid.Column="1">
-                <Grid.RowDefinitions>
-                    <RowDefinition x:Name="FolderTreeRow"
-                            Height="250"
-                            MinHeight="60"/>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition x:Name="VariablesRow"
-                            Height="*"
-                            MinHeight="60"/>
-                </Grid.RowDefinitions>
 
                 <!-- Left panel: Explorer (file tree) -->
                 <Grid x:Name="ExplorerPanel"
@@ -3574,251 +3565,6 @@
                         </TreeView>
                     </DockPanel>
                 </Grid>
-
-                <GridSplitter x:Name="ExplorerRowSplitter"
-                              Grid.Row="1"
-                              HorizontalAlignment="Stretch"
-                              VerticalAlignment="Stretch"
-                              Height="4"
-                              Background="{DynamicResource ThemeSplitter}"
-                              ResizeDirection="Rows"
-                              ResizeBehavior="PreviousAndNext"
-                              ShowsPreview="False"
-                              DragDelta="ExplorerRowSplitter_DragDelta"/>
-
-                <!-- Variable Explorer: always visible regardless of which left panel (Explorer/C64U)
-                 is active. Every variable in the active document, with each read/write
-                 occurrence as a child node - click one to jump to that line. -->
-                <DockPanel x:Name="VariablesPanel"
-                        Grid.Row="2"
-                        Background="{DynamicResource ThemeFolderExplorerBg}">
-                    <Border DockPanel.Dock="Top"
-                            Background="{DynamicResource ThemeFolderExplorerHeaderBg}"
-                            BorderBrush="{DynamicResource ThemeFolderExplorerHeaderBorder}"
-                            BorderThickness="0,0,0,1"
-                            Height="32">
-                        <TextBlock Text="{Binding ViewModel.Variables.Count, StringFormat='VARIABLES ({0})'}"
-                                   FontSize="11"
-                                FontWeight="Bold"
-                                Foreground="{DynamicResource ThemeFileFg}"
-                                   VerticalAlignment="Center"
-                                Margin="10,0,0,0"/>
-                    </Border>
-
-                    <TreeView x:Name="VariablesTree"
-                              Background="{DynamicResource ThemeFolderExplorerBg}"
-                              BorderThickness="0"
-                              ItemsSource="{Binding ViewModel.Variables}"
-                              MouseDoubleClick="VariablesTree_MouseDoubleClick"
-                              PreviewKeyDown="VariablesTree_PreviewKeyDown"
-                              VirtualizingPanel.IsVirtualizing="True"
-                              VirtualizingPanel.VirtualizationMode="Recycling">
-                        <TreeView.Resources>
-                            <ContextMenu x:Key="VariableContextMenu">
-                                <MenuItem Header="_Rename"
-                                        InputGestureText="F2"
-                                        Click="VariableContextRename_Click"/>
-                            </ContextMenu>
-                            <ContextMenu x:Key="VariableOccurrenceContextMenu">
-                                <MenuItem Header="_Go to Line"
-                                        Click="VariableOccurrenceContextGoToLine_Click"/>
-                            </ContextMenu>
-
-                            <HierarchicalDataTemplate DataType="{x:Type models:VariableInfo}"
-                                    ItemsSource="{Binding Occurrences}">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock x:Name="nameText"
-                                            Grid.Column="0"
-                                            Text="{Binding DisplayName}"
-                                               FontSize="12"
-                                            Foreground="{DynamicResource ThemeFileFg}"
-                                               Margin="0,1"
-                                            VerticalAlignment="Center"/>
-                                    <TextBox x:Name="RenameBox"
-                                            Grid.Column="0"
-                                             Visibility="Collapsed"
-                                             Text="{Binding Name, Mode=OneTime}"
-                                             CharacterCasing="Upper"
-                                             FontSize="12"
-                                             Foreground="{DynamicResource ThemeFileFg}"
-                                             Background="{DynamicResource ThemeSettingsInputBg}"
-                                             BorderBrush="{DynamicResource ThemeSettingsAccent}"
-                                             BorderThickness="1"
-                                             CaretBrush="{DynamicResource ThemeFileFg}"
-                                             Padding="2,0"
-                                            Margin="-3,0"
-                                             VerticalContentAlignment="Center"
-                                             KeyDown="VariableRenameBox_KeyDown"
-                                             LostFocus="VariableRenameBox_LostFocus"/>
-                                    <Border Grid.Column="1"
-                                            Background="{DynamicResource ThemeFolderExplorerHoverBg}"
-                                            CornerRadius="2"
-                                            Padding="4,0"
-                                            Margin="4,0,8,0"
-                                            VerticalAlignment="Center">
-                                        <TextBlock Text="{Binding TypeBadge}"
-                                                FontSize="9"
-                                                FontWeight="Bold"
-                                                   Foreground="{DynamicResource ThemeFolderExplorerIconFg}"/>
-                                    </Border>
-                                </Grid>
-                                <HierarchicalDataTemplate.Triggers>
-                                    <DataTrigger Binding="{Binding IsRenaming}"
-                                            Value="True">
-                                        <Setter TargetName="nameText"
-                                                Property="Visibility"
-                                                Value="Collapsed"/>
-                                        <Setter TargetName="RenameBox"
-                                                Property="Visibility"
-                                                Value="Visible"/>
-                                    </DataTrigger>
-                                </HierarchicalDataTemplate.Triggers>
-                            </HierarchicalDataTemplate>
-                            <DataTemplate DataType="{x:Type models:VariableOccurrenceInfo}">
-                                <TextBlock Text="{Binding DisplayText}"
-                                           FontSize="12"
-                                        Foreground="{DynamicResource ThemeFileFg}"
-                                           Margin="0,1"
-                                        VerticalAlignment="Center"/>
-                            </DataTemplate>
-
-                            <Style x:Key="VariableTreeViewItemStyle"
-                                    TargetType="TreeViewItem"
-                                    BasedOn="{StaticResource ExplorerTreeItemStyle}">
-                                <Setter Property="IsExpanded"
-                                        Value="{Binding IsExpanded, Mode=TwoWay}"/>
-                                <Setter Property="ContextMenu"
-                                        Value="{StaticResource VariableContextMenu}"/>
-                                <EventSetter Event="PreviewMouseRightButtonDown"
-                                        Handler="TreeViewItem_PreviewMouseRightButtonDown"/>
-                            </Style>
-                            <Style x:Key="VariableOccurrenceTreeViewItemStyle"
-                                    TargetType="TreeViewItem"
-                                    BasedOn="{StaticResource ExplorerTreeItemStyle}">
-                                <Setter Property="ContextMenu"
-                                        Value="{StaticResource VariableOccurrenceContextMenu}"/>
-                                <EventSetter Event="PreviewMouseRightButtonDown"
-                                        Handler="TreeViewItem_PreviewMouseRightButtonDown"/>
-                            </Style>
-                        </TreeView.Resources>
-                        <TreeView.ItemContainerStyleSelector>
-                            <local:VariableTreeItemStyleSelector VariableStyle="{StaticResource VariableTreeViewItemStyle}"
-                                                                 OccurrenceStyle="{StaticResource VariableOccurrenceTreeViewItemStyle}"/>
-                        </TreeView.ItemContainerStyleSelector>
-                    </TreeView>
-                </DockPanel>
-
-                <!-- Symbol Explorer: assembly's equivalent of the Variable Explorer above - every
-                 label/constant in the active document, with each definition/reference occurrence
-                 as a child node. Occupies the same grid cell as VariablesPanel; MainWindow toggles
-                 which of the two is visible based on the active tab's language. -->
-                <DockPanel x:Name="SymbolsPanel"
-                        Grid.Row="2"
-                        Visibility="Collapsed"
-                        Background="{DynamicResource ThemeFolderExplorerBg}">
-                    <Border DockPanel.Dock="Top"
-                            Background="{DynamicResource ThemeFolderExplorerHeaderBg}"
-                            BorderBrush="{DynamicResource ThemeFolderExplorerHeaderBorder}"
-                            BorderThickness="0,0,0,1"
-                            Height="32">
-                        <TextBlock FontSize="11"
-                                FontWeight="Bold"
-                                Foreground="{DynamicResource ThemeFileFg}"
-                                   VerticalAlignment="Center"
-                                Margin="10,0,0,0">
-                            <TextBlock.Text>
-                                <MultiBinding StringFormat="SYMBOLS ({0})"
-                                        Converter="{StaticResource IntSumConverter}">
-                                    <Binding Path="ViewModel.ConstantSymbols.Symbols.Count"/>
-                                    <Binding Path="ViewModel.LabelSymbols.Symbols.Count"/>
-                                </MultiBinding>
-                            </TextBlock.Text>
-                        </TextBlock>
-                    </Border>
-
-                    <TreeView x:Name="SymbolsTree"
-                              Background="{DynamicResource ThemeFolderExplorerBg}"
-                              BorderThickness="0"
-                              ItemsSource="{Binding ViewModel.SymbolGroups}"
-                              MouseDoubleClick="SymbolsTree_MouseDoubleClick"
-                              VirtualizingPanel.IsVirtualizing="True"
-                              VirtualizingPanel.VirtualizationMode="Recycling">
-                        <TreeView.Resources>
-                            <HierarchicalDataTemplate DataType="{x:Type models:AsmSymbolGroupInfo}"
-                                    ItemsSource="{Binding Symbols}">
-                                <TextBlock FontSize="12"
-                                        FontWeight="SemiBold"
-                                           Foreground="{DynamicResource ThemeFileFg}"
-                                           Margin="0,2"
-                                        VerticalAlignment="Center">
-                                    <TextBlock.Text>
-                                        <MultiBinding StringFormat="{}{0} ({1})">
-                                            <Binding Path="Name"/>
-                                            <Binding Path="Symbols.Count"/>
-                                        </MultiBinding>
-                                    </TextBlock.Text>
-                                </TextBlock>
-                            </HierarchicalDataTemplate>
-                            <HierarchicalDataTemplate DataType="{x:Type models:AsmSymbolInfo}"
-                                    ItemsSource="{Binding Occurrences}">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0"
-                                            Text="{Binding Name}"
-                                               FontSize="12"
-                                            Foreground="{DynamicResource ThemeFileFg}"
-                                               Margin="0,1"
-                                            VerticalAlignment="Center"/>
-                                    <TextBlock Grid.Column="1"
-                                            Text="{Binding ValueText}"
-                                               FontSize="11"
-                                            Foreground="{DynamicResource ThemeSettingsDescFg}"
-                                               Margin="0,0,6,0"
-                                            VerticalAlignment="Center"/>
-                                    <Border Grid.Column="2"
-                                            Background="{DynamicResource ThemeFolderExplorerHoverBg}"
-                                            CornerRadius="2"
-                                            Padding="4,0"
-                                            Margin="4,0,8,0"
-                                            VerticalAlignment="Center">
-                                        <TextBlock Text="{Binding TypeBadge}"
-                                                FontSize="9"
-                                                FontWeight="Bold"
-                                                   Foreground="{DynamicResource ThemeFolderExplorerIconFg}"/>
-                                    </Border>
-                                </Grid>
-                            </HierarchicalDataTemplate>
-                            <DataTemplate DataType="{x:Type models:AsmSymbolOccurrenceInfo}">
-                                <TextBlock Text="{Binding DisplayText}"
-                                           FontSize="12"
-                                        Foreground="{DynamicResource ThemeFileFg}"
-                                           Margin="0,1"
-                                        VerticalAlignment="Center"/>
-                            </DataTemplate>
-                            <Style x:Key="AsmSymbolExpandableTreeViewItemStyle"
-                                    TargetType="TreeViewItem"
-                                    BasedOn="{StaticResource ExplorerTreeItemStyle}">
-                                <Setter Property="IsExpanded"
-                                        Value="{Binding IsExpanded, Mode=TwoWay}"/>
-                            </Style>
-                            <Style x:Key="AsmSymbolLeafTreeViewItemStyle"
-                                    TargetType="TreeViewItem"
-                                    BasedOn="{StaticResource ExplorerTreeItemStyle}"/>
-                        </TreeView.Resources>
-                        <TreeView.ItemContainerStyleSelector>
-                            <local:AsmSymbolTreeItemStyleSelector ExpandableStyle="{StaticResource AsmSymbolExpandableTreeViewItemStyle}"
-                                                                  LeafStyle="{StaticResource AsmSymbolLeafTreeViewItemStyle}"/>
-                        </TreeView.ItemContainerStyleSelector>
-                    </TreeView>
-                </DockPanel>
 
                 <!-- Left panel: C64U (FTP explorer) -->
                 <Grid x:Name="C64UPanel"
@@ -4922,7 +4668,18 @@
                                     Command="{Binding GitSettingsCommand}"/>
                         </StackPanel>
 
-                        <DockPanel x:Name="GitChangesArea">
+                        <!-- The changes above, the Graph below; the splitter between them resizes both. -->
+                        <Grid x:Name="GitChangesArea">
+                            <Grid.RowDefinitions>
+                                <RowDefinition x:Name="GitChangesRowDefinition"
+                                        Height="*"
+                                        MinHeight="90"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition x:Name="GitGraphRowDefinition"
+                                        Height="*"
+                                        MinHeight="24"/>
+                            </Grid.RowDefinitions>
+                        <DockPanel Grid.Row="0">
                             <StackPanel DockPanel.Dock="Top"
                                     Margin="8,8,8,4">
                                 <Grid>
@@ -5577,6 +5334,399 @@
                                 </TreeView.ItemContainerStyle>
                             </TreeView>
                         </DockPanel>
+
+                            <GridSplitter x:Name="GitGraphSplitter"
+                                    Grid.Row="1"
+                                    Height="4"
+                                    HorizontalAlignment="Stretch"
+                                    Background="{DynamicResource ThemeFolderExplorerHeaderBorder}"
+                                    ResizeBehavior="PreviousAndNext"
+                                    ShowsPreview="False"/>
+
+                            <!-- The Graph: the commit history, drawn as VS Code draws it. -->
+                            <DockPanel x:Name="GitGraphSection"
+                                    Grid.Row="2">
+                                <Border DockPanel.Dock="Top"
+                                        Height="24"
+                                        BorderBrush="{DynamicResource ThemeFolderExplorerHeaderBg}"
+                                        BorderThickness="0,1,0,0">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Button x:Name="GitGraphHeaderButton"
+                                                Background="Transparent"
+                                                BorderThickness="0"
+                                                Cursor="Hand"
+                                                HorizontalContentAlignment="Left"
+                                                AutomationProperties.Name="Graph"
+                                                Click="GitGraphHeader_Click">
+                                            <Button.Template>
+                                                <ControlTemplate TargetType="Button">
+                                                    <Border Background="Transparent">
+                                                        <ContentPresenter VerticalAlignment="Center"/>
+                                                    </Border>
+                                                </ControlTemplate>
+                                            </Button.Template>
+                                            <StackPanel Orientation="Horizontal"
+                                                    Margin="6,0,0,0">
+                                                <TextBlock x:Name="GitGraphChevron"
+                                                        Text="&#xE70D;"
+                                                        FontFamily="Segoe MDL2 Assets"
+                                                        FontSize="9"
+                                                        Width="14"
+                                                        VerticalAlignment="Center"
+                                                        Foreground="{DynamicResource ThemeFileFg}"/>
+                                                <TextBlock Text="Graph"
+                                                        FontSize="12"
+                                                        FontWeight="SemiBold"
+                                                        VerticalAlignment="Center"
+                                                        Foreground="{DynamicResource ThemeFileFg}"/>
+                                            </StackPanel>
+                                        </Button>
+                                        <StackPanel x:Name="GitGraphToolbar"
+                                                Grid.Column="1"
+                                                Orientation="Horizontal"
+                                                VerticalAlignment="Center"
+                                                Margin="0,0,4,0">
+                                            <Button x:Name="GitGraphScopeButton"
+                                                    Style="{StaticResource GitIconButton}"
+                                                    Width="Auto"
+                                                    Padding="3,0"
+                                                    ToolTip="Choose which branches the graph shows"
+                                                    AutomationProperties.Name="Graph branches"
+                                                    Click="GitGraphScope_Click">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Path Data="{StaticResource GitBranchGeometry}"
+                                                            Style="{StaticResource GitIconPath}"/>
+                                                    <TextBlock x:Name="GitGraphScopeText"
+                                                            Text="Auto"
+                                                            FontSize="11"
+                                                            MaxWidth="90"
+                                                            TextTrimming="CharacterEllipsis"
+                                                            Margin="3,0,0,0"
+                                                            VerticalAlignment="Center"/>
+                                                </StackPanel>
+                                            </Button>
+                                            <Button x:Name="GitGraphGoToCurrentButton"
+                                                    Style="{StaticResource GitIconButton}"
+                                                    ToolTip="Go to Current History Item"
+                                                    AutomationProperties.Name="Go to Current History Item"
+                                                    Click="GitGraphGoToCurrent_Click">
+                                                <TextBlock Text="&#xE81D;"
+                                                        Style="{StaticResource GitIconGlyph}"/>
+                                            </Button>
+                                            <Button x:Name="GitGraphFetchButton"
+                                                    Style="{StaticResource GitIconButton}"
+                                                    ToolTip="Fetch"
+                                                    AutomationProperties.Name="Fetch"
+                                                    Command="{Binding GitFetchCommand}">
+                                                <TextBlock Text="&#xE896;"
+                                                        Style="{StaticResource GitIconGlyph}"/>
+                                            </Button>
+                                            <Button x:Name="GitGraphPullButton"
+                                                    Style="{StaticResource GitIconButton}"
+                                                    ToolTip="Pull"
+                                                    AutomationProperties.Name="Pull"
+                                                    Command="{Binding GitPullCommand}">
+                                                <TextBlock Text="&#xE74B;"
+                                                        Style="{StaticResource GitIconGlyph}"/>
+                                            </Button>
+                                            <Button x:Name="GitGraphPushButton"
+                                                    Style="{StaticResource GitIconButton}"
+                                                    ToolTip="Push"
+                                                    AutomationProperties.Name="Push"
+                                                    Command="{Binding GitPushCommand}">
+                                                <TextBlock Text="&#xE74A;"
+                                                        Style="{StaticResource GitIconGlyph}"/>
+                                            </Button>
+                                            <Button x:Name="GitGraphRefreshButton"
+                                                    Style="{StaticResource GitIconButton}"
+                                                    ToolTip="Refresh"
+                                                    AutomationProperties.Name="Refresh Graph"
+                                                    Click="GitGraphRefresh_Click">
+                                                <TextBlock Text="&#xE72C;"
+                                                        Style="{StaticResource GitIconGlyph}"/>
+                                            </Button>
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+
+                                <ListBox x:Name="GitGraphList"
+                                        Background="{DynamicResource ThemeFolderExplorerBg}"
+                                        BorderThickness="0"
+                                        ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                        VirtualizingPanel.IsVirtualizing="True"
+                                        VirtualizingPanel.VirtualizationMode="Recycling"
+                                        VirtualizingPanel.ScrollUnit="Pixel"
+                                        AutomationProperties.Name="Graph"
+                                        PreviewMouseLeftButtonUp="GitGraphList_PreviewMouseLeftButtonUp"
+                                        PreviewKeyDown="GitGraphList_PreviewKeyDown">
+                                    <ListBox.ItemContainerStyle>
+                                        <Style TargetType="ListBoxItem">
+                                            <Setter Property="Template">
+                                                <Setter.Value>
+                                                    <ControlTemplate TargetType="ListBoxItem">
+                                                        <Border x:Name="Bg"
+                                                                Background="Transparent"
+                                                                Padding="4,0,6,0">
+                                                            <ContentPresenter/>
+                                                        </Border>
+                                                        <ControlTemplate.Triggers>
+                                                            <Trigger Property="IsMouseOver"
+                                                                    Value="True">
+                                                                <Setter TargetName="Bg"
+                                                                        Property="Background"
+                                                                        Value="{DynamicResource ThemeFolderExplorerHoverBg}"/>
+                                                            </Trigger>
+                                                            <Trigger Property="IsSelected"
+                                                                    Value="True">
+                                                                <Setter TargetName="Bg"
+                                                                        Property="Background"
+                                                                        Value="{DynamicResource ThemeFileSelectedBg}"/>
+                                                            </Trigger>
+                                                        </ControlTemplate.Triggers>
+                                                    </ControlTemplate>
+                                                </Setter.Value>
+                                            </Setter>
+                                        </Style>
+                                    </ListBox.ItemContainerStyle>
+                                    <ListBox.Resources>
+                                        <ContextMenu x:Key="GitGraphCommitContextMenu"
+                                                x:Shared="False">
+                                            <MenuItem Header="Copy Commit _ID"
+                                                    Click="GitGraphCopyId_Click"/>
+                                            <MenuItem Header="Copy Commit _Message"
+                                                    Click="GitGraphCopyMessage_Click"/>
+                                            <Separator/>
+                                            <MenuItem Header="Create _Branch..."
+                                                    Click="GitGraphCreateBranch_Click"/>
+                                        </ContextMenu>
+                                        <ContextMenu x:Key="GitGraphFileContextMenu"
+                                                x:Shared="False">
+                                            <MenuItem Header="Open _Changes"
+                                                    Click="GitGraphOpenFileChanges_Click"/>
+                                        </ContextMenu>
+
+                                        <!-- A commit: its part of the graph, message and author, then branch and tag labels. -->
+                                        <DataTemplate DataType="{x:Type models:GitGraphCommitItem}">
+                                            <Grid Height="22"
+                                                    Background="Transparent"
+                                                    ToolTip="{Binding ToolTip}"
+                                                    ToolTipService.InitialShowDelay="700"
+                                                    ContextMenu="{StaticResource GitGraphCommitContextMenu}">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <local:GitGraphCell Row="{Binding Row}"
+                                                        IsHead="{Binding IsHead}"/>
+                                                <TextBlock x:Name="graphSubject"
+                                                        Grid.Column="1"
+                                                        FontSize="12"
+                                                        Margin="2,0,0,0"
+                                                        TextTrimming="CharacterEllipsis"
+                                                        VerticalAlignment="Center"
+                                                        Foreground="{DynamicResource ThemeFileFg}">
+                                                    <Run Text="{Binding Commit.Subject, Mode=OneWay}"/>
+                                                    <Run Text="{Binding Commit.AuthorName, Mode=OneWay}"
+                                                            FontSize="11"
+                                                            Foreground="{DynamicResource ThemeSettingsDescFg}"/>
+                                                </TextBlock>
+                                                <ItemsControl Grid.Column="2"
+                                                        ItemsSource="{Binding Refs}"
+                                                        Margin="4,0,0,0"
+                                                        VerticalAlignment="Center">
+                                                    <ItemsControl.ItemsPanel>
+                                                        <ItemsPanelTemplate>
+                                                            <StackPanel Orientation="Horizontal"/>
+                                                        </ItemsPanelTemplate>
+                                                    </ItemsControl.ItemsPanel>
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <Border x:Name="badge"
+                                                                    CornerRadius="8"
+                                                                    BorderThickness="1"
+                                                                    BorderBrush="{DynamicResource ThemeSettingsDescFg}"
+                                                                    Padding="5,0"
+                                                                    Margin="3,0,0,0"
+                                                                    MaxWidth="120"
+                                                                    ToolTip="{Binding Name}">
+                                                                <StackPanel Orientation="Horizontal">
+                                                                    <TextBlock x:Name="badgeGlyph"
+                                                                            Text="{Binding Glyph}"
+                                                                            FontFamily="Segoe MDL2 Assets"
+                                                                            FontSize="9"
+                                                                            Margin="0,0,3,0"
+                                                                            VerticalAlignment="Center"
+                                                                            Foreground="{DynamicResource ThemeFileFg}"/>
+                                                                    <TextBlock x:Name="badgeText"
+                                                                            Text="{Binding Name}"
+                                                                            FontSize="10"
+                                                                            TextTrimming="CharacterEllipsis"
+                                                                            VerticalAlignment="Center"
+                                                                            Foreground="{DynamicResource ThemeFileFg}"/>
+                                                                </StackPanel>
+                                                            </Border>
+                                                            <DataTemplate.Triggers>
+                                                                <DataTrigger Binding="{Binding Glyph}"
+                                                                        Value="">
+                                                                    <Setter TargetName="badgeGlyph"
+                                                                            Property="Visibility"
+                                                                            Value="Collapsed"/>
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding Kind}"
+                                                                        Value="Head">
+                                                                    <Setter TargetName="badge"
+                                                                            Property="Background"
+                                                                            Value="#4AA1F3"/>
+                                                                    <Setter TargetName="badge"
+                                                                            Property="BorderBrush"
+                                                                            Value="#4AA1F3"/>
+                                                                    <Setter TargetName="badgeText"
+                                                                            Property="Foreground"
+                                                                            Value="White"/>
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding Kind}"
+                                                                        Value="Remote">
+                                                                    <Setter TargetName="badge"
+                                                                            Property="Background"
+                                                                            Value="#B180D7"/>
+                                                                    <Setter TargetName="badge"
+                                                                            Property="BorderBrush"
+                                                                            Value="#B180D7"/>
+                                                                    <Setter TargetName="badgeText"
+                                                                            Property="Foreground"
+                                                                            Value="White"/>
+                                                                    <Setter TargetName="badgeGlyph"
+                                                                            Property="Foreground"
+                                                                            Value="White"/>
+                                                                </DataTrigger>
+                                                            </DataTemplate.Triggers>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </Grid>
+                                            <DataTemplate.Triggers>
+                                                <DataTrigger Binding="{Binding IsHead}"
+                                                        Value="True">
+                                                    <Setter TargetName="graphSubject"
+                                                            Property="FontWeight"
+                                                            Value="SemiBold"/>
+                                                </DataTrigger>
+                                            </DataTemplate.Triggers>
+                                        </DataTemplate>
+
+                                        <!-- A file the expanded commit above changed; the graph's lanes continue beside it. -->
+                                        <DataTemplate DataType="{x:Type models:GitGraphFileItem}">
+                                            <Grid Height="22"
+                                                    Background="Transparent"
+                                                    ToolTip="{Binding File.Path}"
+                                                    ContextMenu="{StaticResource GitGraphFileContextMenu}">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <local:GitGraphCell Lanes="{Binding Lanes}"
+                                                        Columns="{Binding Width}"/>
+                                                <TextBlock x:Name="graphFileName"
+                                                        Grid.Column="1"
+                                                        Text="{Binding FileName}"
+                                                        FontSize="12"
+                                                        Margin="12,0,0,0"
+                                                        VerticalAlignment="Center"
+                                                        Foreground="{DynamicResource ThemeFileFg}"/>
+                                                <TextBlock Grid.Column="2"
+                                                        Text="{Binding Folder}"
+                                                        FontSize="11"
+                                                        Margin="6,0,0,0"
+                                                        TextTrimming="CharacterEllipsis"
+                                                        VerticalAlignment="Center"
+                                                        Foreground="{DynamicResource ThemeSettingsDescFg}"/>
+                                                <TextBlock x:Name="graphFileLetter"
+                                                        Grid.Column="3"
+                                                        Text="{Binding Letter}"
+                                                        FontSize="11"
+                                                        FontWeight="SemiBold"
+                                                        Margin="6,0,2,0"
+                                                        VerticalAlignment="Center"
+                                                        Foreground="{DynamicResource ThemeGitModified}"/>
+                                            </Grid>
+                                            <DataTemplate.Triggers>
+                                                <DataTrigger Binding="{Binding File.Status}"
+                                                        Value="Added">
+                                                    <Setter TargetName="graphFileName"
+                                                            Property="Foreground"
+                                                            Value="{DynamicResource ThemeGitAdded}"/>
+                                                    <Setter TargetName="graphFileLetter"
+                                                            Property="Foreground"
+                                                            Value="{DynamicResource ThemeGitAdded}"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding File.Status}"
+                                                        Value="Modified">
+                                                    <Setter TargetName="graphFileName"
+                                                            Property="Foreground"
+                                                            Value="{DynamicResource ThemeGitModified}"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding File.Status}"
+                                                        Value="Deleted">
+                                                    <Setter TargetName="graphFileName"
+                                                            Property="Foreground"
+                                                            Value="{DynamicResource ThemeGitDeleted}"/>
+                                                    <Setter TargetName="graphFileName"
+                                                            Property="TextDecorations"
+                                                            Value="Strikethrough"/>
+                                                    <Setter TargetName="graphFileLetter"
+                                                            Property="Foreground"
+                                                            Value="{DynamicResource ThemeGitDeleted}"/>
+                                                </DataTrigger>
+                                            </DataTemplate.Triggers>
+                                        </DataTemplate>
+
+                                        <!-- Load More Commits..., Reading files..., or why something couldn't be read. -->
+                                        <DataTemplate DataType="{x:Type models:GitGraphMessageItem}">
+                                            <Grid Height="22"
+                                                    Background="Transparent">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
+                                                <local:GitGraphCell Lanes="{Binding Lanes}"
+                                                        Columns="{Binding Width}"/>
+                                                <TextBlock x:Name="graphMessage"
+                                                        Grid.Column="1"
+                                                        Text="{Binding Text}"
+                                                        FontSize="12"
+                                                        FontStyle="Italic"
+                                                        Margin="12,0,0,0"
+                                                        TextTrimming="CharacterEllipsis"
+                                                        VerticalAlignment="Center"
+                                                        ToolTip="{Binding Text}"
+                                                        Foreground="{DynamicResource ThemeSettingsDescFg}"/>
+                                            </Grid>
+                                            <DataTemplate.Triggers>
+                                                <DataTrigger Binding="{Binding IsLoadMore}"
+                                                        Value="True">
+                                                    <Setter TargetName="graphMessage"
+                                                            Property="FontStyle"
+                                                            Value="Normal"/>
+                                                    <Setter TargetName="graphMessage"
+                                                            Property="Foreground"
+                                                            Value="{DynamicResource ThemeSettingsAccent}"/>
+                                                    <Setter TargetName="graphMessage"
+                                                            Property="Cursor"
+                                                            Value="Hand"/>
+                                                </DataTrigger>
+                                            </DataTemplate.Triggers>
+                                        </DataTemplate>
+                                    </ListBox.Resources>
+                                </ListBox>
+                            </DockPanel>
+                        </Grid>
                     </DockPanel>
                 </Grid>
             </Grid>
@@ -6381,8 +6531,247 @@
                           ResizeBehavior="PreviousAndNext"
                           ShowsPreview="False"/>
 
-            <!-- Right panel: Special Characters, PETSCII Reference, BASIC Keywords -->
+            <!-- Right panel: Variables, Quick Keys, PETSCII Reference, BASIC Keywords, ASM Mnemonics, Music Notes -->
             <Grid Grid.Column="5">
+                <!-- Variables tab: the active document's variables (BASIC) or symbols (assembly). -->
+                <DockPanel x:Name="VariablesTabPanel"
+                        Visibility="Collapsed">
+                    <Grid>
+                        <!-- Every variable in the active BASIC document, with each read/write
+                         occurrence as a child node - click one to jump to that line. -->
+                        <DockPanel x:Name="VariablesPanel"
+                                Grid.Row="2"
+                                Background="{DynamicResource ThemeFolderExplorerBg}">
+                            <Border DockPanel.Dock="Top"
+                                    Background="{DynamicResource ThemeFolderExplorerHeaderBg}"
+                                    BorderBrush="{DynamicResource ThemeFolderExplorerHeaderBorder}"
+                                    BorderThickness="0,0,0,1"
+                                    Height="32">
+                                <TextBlock Text="{Binding ViewModel.Variables.Count, StringFormat='VARIABLES ({0})'}"
+                                           FontSize="11"
+                                        FontWeight="Bold"
+                                        Foreground="{DynamicResource ThemeFileFg}"
+                                           VerticalAlignment="Center"
+                                        Margin="10,0,0,0"/>
+                            </Border>
+
+                            <TreeView x:Name="VariablesTree"
+                                      Background="{DynamicResource ThemeFolderExplorerBg}"
+                                      BorderThickness="0"
+                                      ItemsSource="{Binding ViewModel.Variables}"
+                                      MouseDoubleClick="VariablesTree_MouseDoubleClick"
+                                      PreviewKeyDown="VariablesTree_PreviewKeyDown"
+                                      VirtualizingPanel.IsVirtualizing="True"
+                                      VirtualizingPanel.VirtualizationMode="Recycling">
+                                <TreeView.Resources>
+                                    <ContextMenu x:Key="VariableContextMenu">
+                                        <MenuItem Header="_Rename"
+                                                InputGestureText="F2"
+                                                Click="VariableContextRename_Click"/>
+                                    </ContextMenu>
+                                    <ContextMenu x:Key="VariableOccurrenceContextMenu">
+                                        <MenuItem Header="_Go to Line"
+                                                Click="VariableOccurrenceContextGoToLine_Click"/>
+                                    </ContextMenu>
+
+                                    <HierarchicalDataTemplate DataType="{x:Type models:VariableInfo}"
+                                            ItemsSource="{Binding Occurrences}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock x:Name="nameText"
+                                                    Grid.Column="0"
+                                                    Text="{Binding DisplayName}"
+                                                       FontSize="12"
+                                                    Foreground="{DynamicResource ThemeFileFg}"
+                                                       Margin="0,1"
+                                                    VerticalAlignment="Center"/>
+                                            <TextBox x:Name="RenameBox"
+                                                    Grid.Column="0"
+                                                     Visibility="Collapsed"
+                                                     Text="{Binding Name, Mode=OneTime}"
+                                                     CharacterCasing="Upper"
+                                                     FontSize="12"
+                                                     Foreground="{DynamicResource ThemeFileFg}"
+                                                     Background="{DynamicResource ThemeSettingsInputBg}"
+                                                     BorderBrush="{DynamicResource ThemeSettingsAccent}"
+                                                     BorderThickness="1"
+                                                     CaretBrush="{DynamicResource ThemeFileFg}"
+                                                     Padding="2,0"
+                                                    Margin="-3,0"
+                                                     VerticalContentAlignment="Center"
+                                                     KeyDown="VariableRenameBox_KeyDown"
+                                                     LostFocus="VariableRenameBox_LostFocus"/>
+                                            <Border Grid.Column="1"
+                                                    Background="{DynamicResource ThemeFolderExplorerHoverBg}"
+                                                    CornerRadius="2"
+                                                    Padding="4,0"
+                                                    Margin="4,0,8,0"
+                                                    VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding TypeBadge}"
+                                                        FontSize="9"
+                                                        FontWeight="Bold"
+                                                           Foreground="{DynamicResource ThemeFolderExplorerIconFg}"/>
+                                            </Border>
+                                        </Grid>
+                                        <HierarchicalDataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding IsRenaming}"
+                                                    Value="True">
+                                                <Setter TargetName="nameText"
+                                                        Property="Visibility"
+                                                        Value="Collapsed"/>
+                                                <Setter TargetName="RenameBox"
+                                                        Property="Visibility"
+                                                        Value="Visible"/>
+                                            </DataTrigger>
+                                        </HierarchicalDataTemplate.Triggers>
+                                    </HierarchicalDataTemplate>
+                                    <DataTemplate DataType="{x:Type models:VariableOccurrenceInfo}">
+                                        <TextBlock Text="{Binding DisplayText}"
+                                                   FontSize="12"
+                                                Foreground="{DynamicResource ThemeFileFg}"
+                                                   Margin="0,1"
+                                                VerticalAlignment="Center"/>
+                                    </DataTemplate>
+
+                                    <Style x:Key="VariableTreeViewItemStyle"
+                                            TargetType="TreeViewItem"
+                                            BasedOn="{StaticResource ExplorerTreeItemStyle}">
+                                        <Setter Property="IsExpanded"
+                                                Value="{Binding IsExpanded, Mode=TwoWay}"/>
+                                        <Setter Property="ContextMenu"
+                                                Value="{StaticResource VariableContextMenu}"/>
+                                        <EventSetter Event="PreviewMouseRightButtonDown"
+                                                Handler="TreeViewItem_PreviewMouseRightButtonDown"/>
+                                    </Style>
+                                    <Style x:Key="VariableOccurrenceTreeViewItemStyle"
+                                            TargetType="TreeViewItem"
+                                            BasedOn="{StaticResource ExplorerTreeItemStyle}">
+                                        <Setter Property="ContextMenu"
+                                                Value="{StaticResource VariableOccurrenceContextMenu}"/>
+                                        <EventSetter Event="PreviewMouseRightButtonDown"
+                                                Handler="TreeViewItem_PreviewMouseRightButtonDown"/>
+                                    </Style>
+                                </TreeView.Resources>
+                                <TreeView.ItemContainerStyleSelector>
+                                    <local:VariableTreeItemStyleSelector VariableStyle="{StaticResource VariableTreeViewItemStyle}"
+                                                                         OccurrenceStyle="{StaticResource VariableOccurrenceTreeViewItemStyle}"/>
+                                </TreeView.ItemContainerStyleSelector>
+                            </TreeView>
+                        </DockPanel>
+
+                        <!-- Symbol Explorer: assembly's equivalent of the Variable Explorer above - every
+                         label/constant in the active document, with each definition/reference occurrence
+                         as a child node. Occupies the same grid cell as VariablesPanel; MainWindow toggles
+                         which of the two is visible based on the active tab's language. -->
+                        <DockPanel x:Name="SymbolsPanel"
+                                Grid.Row="2"
+                                Visibility="Collapsed"
+                                Background="{DynamicResource ThemeFolderExplorerBg}">
+                            <Border DockPanel.Dock="Top"
+                                    Background="{DynamicResource ThemeFolderExplorerHeaderBg}"
+                                    BorderBrush="{DynamicResource ThemeFolderExplorerHeaderBorder}"
+                                    BorderThickness="0,0,0,1"
+                                    Height="32">
+                                <TextBlock FontSize="11"
+                                        FontWeight="Bold"
+                                        Foreground="{DynamicResource ThemeFileFg}"
+                                           VerticalAlignment="Center"
+                                        Margin="10,0,0,0">
+                                    <TextBlock.Text>
+                                        <MultiBinding StringFormat="SYMBOLS ({0})"
+                                                Converter="{StaticResource IntSumConverter}">
+                                            <Binding Path="ViewModel.ConstantSymbols.Symbols.Count"/>
+                                            <Binding Path="ViewModel.LabelSymbols.Symbols.Count"/>
+                                        </MultiBinding>
+                                    </TextBlock.Text>
+                                </TextBlock>
+                            </Border>
+
+                            <TreeView x:Name="SymbolsTree"
+                                      Background="{DynamicResource ThemeFolderExplorerBg}"
+                                      BorderThickness="0"
+                                      ItemsSource="{Binding ViewModel.SymbolGroups}"
+                                      MouseDoubleClick="SymbolsTree_MouseDoubleClick"
+                                      VirtualizingPanel.IsVirtualizing="True"
+                                      VirtualizingPanel.VirtualizationMode="Recycling">
+                                <TreeView.Resources>
+                                    <HierarchicalDataTemplate DataType="{x:Type models:AsmSymbolGroupInfo}"
+                                            ItemsSource="{Binding Symbols}">
+                                        <TextBlock FontSize="12"
+                                                FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource ThemeFileFg}"
+                                                   Margin="0,2"
+                                                VerticalAlignment="Center">
+                                            <TextBlock.Text>
+                                                <MultiBinding StringFormat="{}{0} ({1})">
+                                                    <Binding Path="Name"/>
+                                                    <Binding Path="Symbols.Count"/>
+                                                </MultiBinding>
+                                            </TextBlock.Text>
+                                        </TextBlock>
+                                    </HierarchicalDataTemplate>
+                                    <HierarchicalDataTemplate DataType="{x:Type models:AsmSymbolInfo}"
+                                            ItemsSource="{Binding Occurrences}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0"
+                                                    Text="{Binding Name}"
+                                                       FontSize="12"
+                                                    Foreground="{DynamicResource ThemeFileFg}"
+                                                       Margin="0,1"
+                                                    VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="1"
+                                                    Text="{Binding ValueText}"
+                                                       FontSize="11"
+                                                    Foreground="{DynamicResource ThemeSettingsDescFg}"
+                                                       Margin="0,0,6,0"
+                                                    VerticalAlignment="Center"/>
+                                            <Border Grid.Column="2"
+                                                    Background="{DynamicResource ThemeFolderExplorerHoverBg}"
+                                                    CornerRadius="2"
+                                                    Padding="4,0"
+                                                    Margin="4,0,8,0"
+                                                    VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding TypeBadge}"
+                                                        FontSize="9"
+                                                        FontWeight="Bold"
+                                                           Foreground="{DynamicResource ThemeFolderExplorerIconFg}"/>
+                                            </Border>
+                                        </Grid>
+                                    </HierarchicalDataTemplate>
+                                    <DataTemplate DataType="{x:Type models:AsmSymbolOccurrenceInfo}">
+                                        <TextBlock Text="{Binding DisplayText}"
+                                                   FontSize="12"
+                                                Foreground="{DynamicResource ThemeFileFg}"
+                                                   Margin="0,1"
+                                                VerticalAlignment="Center"/>
+                                    </DataTemplate>
+                                    <Style x:Key="AsmSymbolExpandableTreeViewItemStyle"
+                                            TargetType="TreeViewItem"
+                                            BasedOn="{StaticResource ExplorerTreeItemStyle}">
+                                        <Setter Property="IsExpanded"
+                                                Value="{Binding IsExpanded, Mode=TwoWay}"/>
+                                    </Style>
+                                    <Style x:Key="AsmSymbolLeafTreeViewItemStyle"
+                                            TargetType="TreeViewItem"
+                                            BasedOn="{StaticResource ExplorerTreeItemStyle}"/>
+                                </TreeView.Resources>
+                                <TreeView.ItemContainerStyleSelector>
+                                    <local:AsmSymbolTreeItemStyleSelector ExpandableStyle="{StaticResource AsmSymbolExpandableTreeViewItemStyle}"
+                                                                          LeafStyle="{StaticResource AsmSymbolLeafTreeViewItemStyle}"/>
+                                </TreeView.ItemContainerStyleSelector>
+                            </TreeView>
+                        </DockPanel>
+                    </Grid>
+                </DockPanel>
+
                 <!-- PETSCII Reference panel -->
                 <DockPanel x:Name="PetsciiPanel"
                         Background="{DynamicResource ThemeFolderExplorerBg}"
@@ -7736,6 +8125,20 @@
                     BorderBrush="#2D2D2D"
                     BorderThickness="1,0,0,0">
                 <StackPanel VerticalAlignment="Top">
+                    <ToggleButton x:Name="VariablesToggle"
+                                  Style="{StaticResource ActivityBarButtonRight}"
+                                  ToolTip="Variables (Ctrl+Alt+V)"
+                                  AutomationProperties.Name="Variables"
+                                  Click="VariablesToggle_Click">
+                        <!-- {x}: the usual "variable" mark -->
+                        <TextBlock FontFamily="Cambria"
+                                FontSize="17"
+                                Foreground="{Binding RelativeSource={RelativeSource AncestorType=ToggleButton}, Path=Foreground}">
+                            <Run Text="{}{"/><Run Text="x"
+                                    FontStyle="Italic"
+                                    FontWeight="SemiBold"/><Run Text="}"/>
+                        </TextBlock>
+                    </ToggleButton>
                     <ToggleButton x:Name="SpecialCharsToggle"
                                   Style="{StaticResource ActivityBarButtonRight}"
                                   ToolTip="Quick Keys"

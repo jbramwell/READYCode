@@ -7,7 +7,6 @@ using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Threading;
 using Microsoft.Win32;
@@ -223,17 +222,6 @@ public partial class MainWindow
         ViewModel.Project.RootPath = "";
         ViewModel.Settings.Save();
         OnProjectFolderChangedForGit();
-    }
-
-    // Continuously re-clamps FolderTreeRow during an active drag so it can never grow large
-    // enough to push the Variable Explorer's header past the bottom of the visible column -
-    // RowDefinition's own MinHeight only bounds the row being shrunk, not the one being grown,
-    // and VariablesRow's nominal "*" sizing doesn't protect it once a GridSplitter has touched it.
-    private void ExplorerRowSplitter_DragDelta(object sender, DragDeltaEventArgs e)
-    {
-        double maxFolderTreeHeight = ExplorerColumnGrid.ActualHeight - ExplorerRowSplitter.ActualHeight - VariablesRow.MinHeight;
-        if (maxFolderTreeHeight >= FolderTreeRow.MinHeight && FolderTreeRow.Height.Value > maxFolderTreeHeight)
-            FolderTreeRow.Height = new GridLength(maxFolderTreeHeight);
     }
 
     #endregion

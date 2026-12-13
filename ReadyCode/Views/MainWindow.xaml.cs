@@ -217,7 +217,7 @@ public partial class MainWindow : Window
         ViewExplorerCommand         = new RelayCommand(_ => FocusExplorer());
         ViewWordWrapCommand         = new RelayCommand(_ => { ViewModel.WordWrap = !ViewModel.WordWrap; });
         ViewCodeStatisticsCommand   = new RelayCommand(_ => ShowCodeStatistics(), _ => HasNonEmptyActiveTab());
-        ViewVariablesCommand        = new RelayCommand(_ => { ViewModel.ShowVariableExplorer = !ViewModel.ShowVariableExplorer; });
+        ViewVariablesCommand        = new RelayCommand(_ => ToggleVariablesPanel());
         ViewFullScreenCommand       = new RelayCommand(_ => ToggleFullScreen());
 
         DebugToggleBreakpointCommand = new RelayCommand(_ => ToggleBreakpointAtCaret(),
@@ -233,8 +233,6 @@ public partial class MainWindow : Window
         {
             if (e.PropertyName is nameof(MainViewModel.ShowColumnGuide) or nameof(MainViewModel.WordWrap))
                 ApplyEditorAppearance();
-            if (e.PropertyName == nameof(MainViewModel.ShowVariableExplorer))
-                ApplyVariableExplorerVisibility();
             if (e.PropertyName == nameof(MainViewModel.DebugCurrentDocumentLine))
                 ApplyDebugCurrentLine();
             if (e.PropertyName is nameof(MainViewModel.IsDebugPanelActive) or nameof(MainViewModel.IsErrorsPanelActive))
@@ -420,7 +418,6 @@ public partial class MainWindow : Window
                 panel.Visibility = isTarget ? Visibility.Visible : Visibility.Collapsed;
             }
         }
-        ApplyVariableExplorerVisibility();
 
         ActivateDebugPanelTab(ViewModel.Settings.ActiveDebugPanelTab);
         ActivateBottomPanelTab(ViewModel.Settings.ActiveBottomPanelTab);
@@ -592,10 +589,6 @@ public partial class MainWindow : Window
             ViewModel.Settings.LeftPanelWidth = LeftPanelCol.Width.Value;
         if (RightPanelCol.Width.Value > 0)
             ViewModel.Settings.RightPanelWidth = RightPanelCol.Width.Value;
-        // FolderTreeRow.Height is Star-sized (not absolute) while the Variable Explorer is
-        // hidden - .Value would just be the star weight then, not a real pixel height.
-        if (FolderTreeRow.Height.IsAbsolute && FolderTreeRow.Height.Value > 0)
-            ViewModel.Settings.ExplorerFolderTreeHeight = FolderTreeRow.Height.Value;
 
         ViewModel.Settings.IsMainWindowMaximized = WindowState == WindowState.Maximized;
 

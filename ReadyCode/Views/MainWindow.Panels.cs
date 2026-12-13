@@ -68,6 +68,7 @@ public partial class MainWindow
     // that needs to enumerate, save, or restore which right-panel tab is active.
     private IEnumerable<(ToggleButton Toggle, DockPanel Panel, string SettingsKey)> RightPanelToggles => new (ToggleButton, DockPanel, string)[]
     {
+        (VariablesToggle,      VariablesTabPanel,   "Variables"),
         (SpecialCharsToggle,   SpecialCharsPanel,   "QuickKeys"),
         (PetsciiToggle,        PetsciiPanel,        "Petscii"),
         (BasicKeywordsToggle,  BasicKeywordsPanel,  "BasicKeywords"),
@@ -115,6 +116,16 @@ public partial class MainWindow
         RightSplitterCol.Width = new GridLength(0);
     }
 
+    private void VariablesToggle_Click(object sender, RoutedEventArgs e) => ActivateRightPanel(VariablesToggle, VariablesTabPanel);
+
+    // View > Variables (Ctrl+Alt+V): opens the right panel on the Variables tab, or closes it if
+    // that tab is already showing.
+    private void ToggleVariablesPanel()
+    {
+        VariablesToggle.IsChecked = VariablesToggle.IsChecked != true;
+        ActivateRightPanel(VariablesToggle, VariablesTabPanel);
+    }
+
     private void SpecialCharsToggle_Click(object sender, RoutedEventArgs e) => ActivateRightPanel(SpecialCharsToggle, SpecialCharsPanel);
 
     private void PetsciiToggle_Click(object sender, RoutedEventArgs e) => ActivateRightPanel(PetsciiToggle, PetsciiPanel);
@@ -146,20 +157,23 @@ public partial class MainWindow
         ActivateLeftPanel(toOpen.Toggle, toOpen.Panel, toOpen.SettingsKey);
     }
 
+    // Like TogglePrimarySideBar: hides whichever right-panel tab is open, or reopens the one
+    // that was active before the bar was last hidden.
     private void ToggleSecondarySideBar()
     {
-        bool currentlyOpen = SpecialCharsToggle.IsChecked == true || PetsciiToggle.IsChecked == true;
-        if (currentlyOpen)
+        var openToggle = RightPanelToggles.FirstOrDefault(t => t.Toggle.IsChecked == true);
+        if (openToggle.Toggle != null)
         {
-            SpecialCharsToggle.IsChecked = false;
-            PetsciiToggle.IsChecked = false;
-            SpecialCharsToggle_Click(this, new RoutedEventArgs());
+            ViewModel.Settings.ActiveRightPanel = openToggle.SettingsKey;
+            openToggle.Toggle.IsChecked = false;
+            ActivateRightPanel(openToggle.Toggle, openToggle.Panel);
+            return;
         }
-        else
-        {
-            SpecialCharsToggle.IsChecked = true;
-            SpecialCharsToggle_Click(this, new RoutedEventArgs());
-        }
+
+        var toOpen = RightPanelToggles.FirstOrDefault(t => t.SettingsKey == ViewModel.Settings.ActiveRightPanel && t.Toggle.IsVisible);
+        if (toOpen.Toggle == null) toOpen = RightPanelToggles.First();
+        toOpen.Toggle.IsChecked = true;
+        ActivateRightPanel(toOpen.Toggle, toOpen.Panel);
     }
 
     private void FocusExplorer()

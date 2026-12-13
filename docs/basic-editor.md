@@ -54,7 +54,7 @@ READYCode checks your program for common mistakes as you type and flags them wit
 
 ## The Variables panel
 
-The Variables panel, below the primary side bar, lists every variable used in the active BASIC program. Expanding a variable shows every line where it is read or written, and clicking an occurrence jumps straight to it. Press F2 on a variable to rename it everywhere it appears in one step.
+The Variables panel, the first tab in the secondary side bar on the right (open it with the **{x}** button on the right activity bar, or Ctrl+Alt+V), lists every variable used in the active BASIC program. Expanding a variable shows every line where it is read or written, and clicking an occurrence jumps straight to it. Press F2 on a variable to rename it everywhere it appears in one step.
 
 ## The BASIC Keywords panel
 

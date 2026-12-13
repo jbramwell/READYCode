@@ -68,7 +68,7 @@ A reference for every keyboard shortcut in READYCode, grouped by category. Most 
 | Ctrl+Shift+G | Show Source Control |
 | Shift+Alt+Enter | Toggle Full Screen |
 | Ctrl+, | Open Settings (Preferences > Settings) |
-| Ctrl+Alt+V | Toggle Variables panel |
+| Ctrl+Alt+V | Show or hide the Variables panel (Symbols for assembly files) in the secondary side bar |
 | Alt+Z | Toggle Word Wrap |
 
 ## Source Control

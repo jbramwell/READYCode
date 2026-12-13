@@ -242,6 +242,133 @@ public sealed class GitRepository
     }
 
     /// <summary>
+    /// Gets a page of history for the Graph: the commits reachable from the revisions given,
+    /// children always before their parents (<c>--topo-order</c>), so a graph can be drawn row by row.
+    /// </summary>
+    /// <param name="revisions">What to list: branches or other revisions such as <c>HEAD</c>, or
+    /// options such as <c>--branches</c>. <c>HEAD</c> on a branch with no commits yet is left out.</param>
+    /// <param name="skip">How many commits to skip - those already shown.</param>
+    /// <param name="count">How many commits to return at most.</param>
+    /// <param name="cancellationToken">Stops the command when cancelled.</param>
+    /// <returns>The commits; empty when there are none.</returns>
+    /// <exception cref="GitCommandException">Git couldn't read the history - for example there's no such branch.</exception>
+    public async Task<IReadOnlyList<GitCommit>> GetLogAsync(IReadOnlyList<string> revisions, int skip, int count,
+        CancellationToken cancellationToken = default)
+    {
+        if (revisions.Contains("HEAD") && await GetHeadCommitAsync(cancellationToken) == null)
+            revisions = revisions.Where(r => r != "HEAD").ToList();   // no commits yet
+        if (revisions.Count == 0) return [];
+
+        var result = await Runner.RunAsync(Root,
+            ["log", "--topo-order", "--decorate=short", $"--skip={skip}", $"--max-count={count}",
+             "--format=%H%x1f%h%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%D%x1f%s%x1e", .. revisions, "--"],
+            cancellationToken: cancellationToken);
+        ThrowIfFailed("log", result);
+        return ParseLog(result.StdOut);
+    }
+
+    /// <summary>
+    /// Parses the <c>git log</c> output <see cref="GetLogAsync"/> asks for.
+    /// </summary>
+    /// <param name="output">Git's output.</param>
+    public static IReadOnlyList<GitCommit> ParseLog(string output)
+    {
+        var commits = new List<GitCommit>();
+        foreach (string entry in output.Split('\x1e', StringSplitOptions.RemoveEmptyEntries))
+        {
+            string[] f = entry.Trim('\r', '\n').Split('\x1f', 8);
+            if (f.Length < 8 || f[0].Length == 0) continue;
+
+            var authored = long.TryParse(f[5], out long seconds) ? DateTimeOffset.FromUnixTimeSeconds(seconds) : DateTimeOffset.MinValue;
+            var parents = f[2].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+
+            // %D: "HEAD -> main, origin/main, tag: v1.0" - or "HEAD, ..." when detached here.
+            string? head = null;
+            var refs = new List<string>();
+            foreach (string decoration in f[6].Split(", ", StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (decoration.StartsWith("HEAD -> ", StringComparison.Ordinal))
+                {
+                    head = decoration["HEAD -> ".Length..];
+                    refs.Add(head);
+                }
+                else if (decoration == "HEAD")
+                {
+                    head = "HEAD";
+                }
+                else if (!decoration.EndsWith("/HEAD", StringComparison.Ordinal))
+                {
+                    refs.Add(decoration);
+                }
+            }
+
+            commits.Add(new GitCommit(f[0], f[1], parents, f[3], f[4], authored, refs, head, f[7]));
+        }
+        return commits;
+    }
+
+    /// <summary>
+    /// Gets a commit's full message.
+    /// </summary>
+    /// <param name="commitId">The commit.</param>
+    /// <param name="cancellationToken">Stops the command when cancelled.</param>
+    /// <exception cref="GitCommandException">There's no such commit.</exception>
+    public async Task<string> GetCommitMessageAsync(string commitId, CancellationToken cancellationToken = default)
+    {
+        var result = await Runner.RunAsync(Root, ["show", "--no-patch", "--format=%B", commitId], cancellationToken: cancellationToken);
+        ThrowIfFailed("show", result);
+        return result.StdOut.TrimEnd();
+    }
+
+    /// <summary>
+    /// Gets the files a commit changes, compared with its first parent (for a merge, that's
+    /// what the merge brought in) - or, for the first commit, every file in it.
+    /// </summary>
+    /// <param name="commit">The commit.</param>
+    /// <param name="cancellationToken">Stops the command when cancelled.</param>
+    /// <exception cref="GitCommandException">Git couldn't compare the commit.</exception>
+    public async Task<IReadOnlyList<GitCommitFile>> GetCommitFilesAsync(GitCommit commit, CancellationToken cancellationToken = default)
+    {
+        IReadOnlyList<string> args = commit.ParentIds.Count == 0
+            ? ["diff-tree", "--root", "-r", "--no-commit-id", "--name-status", "-z", "--no-renames", commit.Id]
+            : ["diff", "--name-status", "-z", "--no-renames", commit.ParentIds[0], commit.Id];
+        var result = await Runner.RunAsync(Root, args, cancellationToken: cancellationToken);
+        ThrowIfFailed("diff", result);
+
+        var files = new List<GitCommitFile>();
+        string[] parts = result.StdOut.Split('\0', StringSplitOptions.RemoveEmptyEntries);
+        for (int i = 0; i + 1 < parts.Length; i += 2)
+        {
+            var status = parts[i] switch
+            {
+                "A" => GitDisplayStatus.Added,
+                "D" => GitDisplayStatus.Deleted,
+                _   => GitDisplayStatus.Modified,
+            };
+            files.Add(new GitCommitFile(parts[i + 1], status));
+        }
+        files.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Path, b.Path));
+        return files;
+    }
+
+    /// <summary>
+    /// Gets a file's contents before and after a commit, for a diff.
+    /// </summary>
+    /// <param name="commit">The commit.</param>
+    /// <param name="file">One of its files, from <see cref="GetCommitFilesAsync"/>.</param>
+    /// <param name="cancellationToken">Stops the command when cancelled.</param>
+    /// <returns>The two versions; null for a side where the file doesn't exist.</returns>
+    public async Task<(byte[]? Before, byte[]? After)> GetCommitFileVersionsAsync(GitCommit commit, GitCommitFile file,
+        CancellationToken cancellationToken = default)
+    {
+        byte[]? before = file.Status == GitDisplayStatus.Added || commit.ParentIds.Count == 0
+            ? null
+            : await GetFileBytesAsync(commit.ParentIds[0], file.Path, cancellationToken);
+        byte[]? after = file.Status == GitDisplayStatus.Deleted ? null : await GetFileBytesAsync(commit.Id, file.Path, cancellationToken);
+        return (before, after);
+    }
+
+    /// <summary>
     /// Gets the local and remote-tracking branches: local ones first, each group by name.
     /// Remotes' <c>HEAD</c> pointers (<c>origin/HEAD</c>) aren't included.
     /// </summary>

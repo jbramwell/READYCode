@@ -32,11 +32,11 @@ On later launches, READYCode can restore the tabs you had open last time (includ
 READYCode's layout will feel familiar if you have used a modern code editor before:
 
 - **Menu bar** - File, Edit, View, C64U, VICE, Preferences, and Help. The C64U and VICE menus only appear if you have not hidden them in Preferences.
-- **Activity bar (left edge)** - icon buttons that switch what the primary side bar shows: the local file Explorer, the C64 Ultimate Explorer, and Search (Find in Files).
+- **Activity bar (left edge)** - icon buttons that switch what the primary side bar shows: the local file Explorer, the C64 Ultimate Explorer, Search (Find in Files), and Source Control.
 - **Primary side bar** - shows whichever panel is selected in the left activity bar. Toggle it with Ctrl+B.
 - **Editor area** - a tabbed group of open documents. Each tab shows the file name and a modified indicator (a dot) when there are unsaved changes.
-- **Secondary side bar (right edge)** - reference panels: BASIC Keywords, ASM Mnemonics, PETSCII Reference, Quick Keys, and Music Notes. Their own activity bar, on the right edge, switches between them. Toggle the panel with Ctrl+Alt+B.
-- **Variables / Symbols panel** - a small panel below the primary side bar that lists every variable in a BASIC file, or every label and constant in an assembly file, with click-to-jump navigation.
+- **Secondary side bar (right edge)** - the Variables panel (Symbols for assembly files) and the reference panels: Quick Keys, PETSCII Reference, BASIC Keywords, ASM Mnemonics, and Music Notes. Their own activity bar, on the right edge, switches between them. Toggle the panel with Ctrl+Alt+B.
+- **Variables / Symbols panel** - the first tab of the secondary side bar (the **{x}** button, or Ctrl+Alt+V). It lists every variable in a BASIC file, or every label and constant in an assembly file, with click-to-jump navigation.
 - **Status bar** - shows things like cursor position, connection status for C64U/VICE, and a clickable line count that opens Code Statistics. On a BASIC tab it also shows the tokenized byte count, a Shift Badge for the active tab's [Upper/Lower Case Mode](basic-editor.md#upperlower-case-mode), and a Caps Lock indicator that reflects - and can toggle - the real Windows Caps Lock state. Can be hidden from **Preferences > Show Status Bar**.
 
 ## Program files versus assembly files

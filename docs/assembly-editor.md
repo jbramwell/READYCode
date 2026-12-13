@@ -69,7 +69,7 @@ The editor runs the real assembler in the background as you type and reports any
 
 ## The Symbols panel
 
-Below the primary side bar, the Symbols panel lists every label and constant in the active assembly file, with occurrence counts. Click an occurrence to jump straight to it. This is the assembly-language counterpart to the Variables panel shown for BASIC files.
+In the secondary side bar on the right, the Symbols panel (the **{x}** tab on the right activity bar, or Ctrl+Alt+V) lists every label and constant in the active assembly file, with occurrence counts. Click an occurrence to jump straight to it. This is the assembly-language counterpart to the Variables panel shown for BASIC files.
 
 ## Hover tooltips
 

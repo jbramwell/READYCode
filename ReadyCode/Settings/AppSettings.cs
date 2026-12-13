@@ -172,17 +172,6 @@ public class AppSettings
     public double RightPanelWidth { get; set; } = 230;
 
     /// <summary>
-    /// Remembers the height of the Folder Explorer section within the Explorer panel, relative
-    /// to the Variable Explorer section below it.
-    /// </summary>
-    public double ExplorerFolderTreeHeight { get; set; } = 250;
-
-    /// <summary>
-    /// Whether the Variable Explorer section is shown below the Folder/C64U tree.
-    /// </summary>
-    public bool ShowVariableExplorer { get; set; } = true;
-
-    /// <summary>
     /// Whether the bottom panel (Debug/Errors) is open.
     /// </summary>
     public bool IsBottomPanelOpen { get; set; } = false;
