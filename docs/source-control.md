@@ -20,8 +20,8 @@ Click the branch icon in the left activity bar, or press **Ctrl+Shift+G**. A num
 
 The panel follows the folder open in the Explorer:
 
-- **No folder open:** the panel offers **Open Folder**.
-- **The folder isn't in a repository:** the panel offers **Initialize Repository**, which runs `git init` in the folder.
+- **No folder open:** the panel offers **Open Folder** and **Clone Repository**.
+- **The folder isn't in a repository:** the panel offers **Initialize Repository**, which runs `git init` in the folder, and **Clone Repository**.
 - **The folder is inside a repository:** the panel shows the repository's changes. The folder can be a subfolder of the repository. Changes anywhere in the repository are listed.
 
 ## The status bar
@@ -184,10 +184,19 @@ If they conflict, the merge stops. The conflicting files are listed under **Merg
 
 **Git > Manage Branches...** lists every local and remote branch, with buttons to **Switch To**, create a **New Branch...**, **Rename...**, **Merge into Current** and **Delete...** (or **Delete from Remote...** for a remote branch). Type in the box at the top to filter the list. Double-click a branch to switch to it.
 
+## Cloning a repository
+
+To get a copy of a repository from GitHub or another server, use **Git > Clone Repository...**, or the **Clone Repository** button in the Source Control panel when no repository is open.
+
+Enter the repository's URL. On GitHub, it's under the green **Code** button. If you copied it first, it's filled in for you. Then choose the folder to clone into. The new folder's name follows the URL (for example, `READYCode` for `https://github.com/jbramwell/READYCode.git`), and you can change it. READYCode suggests the folder you cloned into last time. The first time, it suggests `source\repos` in your user folder if you have one, otherwise Documents.
+
+The clone runs in the background, with the status bar's sync arrows spinning and a **Cancel** button. A private repository on GitHub may show the Git Credential Manager's sign-in window. When the clone is done, READYCode opens the new folder. If a folder is already open, it asks first. If the clone fails or you cancel it, nothing is left behind.
+
 ## The Git menu
 
 | Command | What it does |
 | --- | --- |
+| Clone Repository... | Copies a repository from a URL into a new folder and opens it. See [Cloning a repository](#cloning-a-repository) |
 | Commit or Stash... | Opens the Source Control panel, ready to type a commit message |
 | Stash | Stash all, staged or unstaged changes; apply or pop the latest stash; drop all stashes. See [Stashing](#stashing) |
 | Fetch, Pull, Push, Sync | See [Pushing, pulling and syncing](#pushing-pulling-and-syncing) |

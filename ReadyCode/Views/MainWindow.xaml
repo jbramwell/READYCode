@@ -2411,6 +2411,14 @@
 
             <MenuItem x:Name="GitMenu"
                     Header="_Git">
+                <MenuItem Header="C_lone Repository..."
+                        Command="{Binding GitCloneCommand}">
+                    <MenuItem.Icon>
+                        <TextBlock Text="&#xE896;"
+                                Style="{StaticResource MenuItemIconText}"/>
+                    </MenuItem.Icon>
+                </MenuItem>
+                <Separator/>
                 <MenuItem Header="_Commit or Stash..."
                         Command="{Binding GitOpenSourceControlCommand}"
                         InputGestureText="Ctrl+Shift+G">
@@ -4900,6 +4908,10 @@
                                     Style="{StaticResource GitPrimaryButton}"
                                     Content="Open Folder"
                                     Click="GitOpenFolder_Click"/>
+                            <Button x:Name="GitCloneButton"
+                                    Style="{StaticResource GitPrimaryButton}"
+                                    Content="Clone Repository"
+                                    Command="{Binding GitCloneCommand}"/>
                             <Button x:Name="GitInstallButton"
                                     Style="{StaticResource GitPrimaryButton}"
                                     Content="Download Git for Windows"

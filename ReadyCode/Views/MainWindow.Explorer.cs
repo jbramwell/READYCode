@@ -197,20 +197,21 @@ public partial class MainWindow
             dialog.InitialDirectory = ViewModel.Project.RootPath;
 
         if (dialog.ShowDialog(this) == true)
-        {
-            string path = dialog.FolderName;
-            ViewModel.LoadFolder(path);
-            ViewModel.Project.RootPath = path;
-            ViewModel.Settings.Save();
-            OnProjectFolderChangedForGit();
+            OpenFolderPath(dialog.FolderName);
+    }
 
-            if (ExplorerToggle.IsChecked != true)
-            {
-                ExplorerToggle.IsChecked = true;
-                LeftPanelCol.Width = new GridLength(ViewModel.Settings.LeftPanelWidth);
-                LeftSplitterCol.Width = new GridLength(4);
-            }
-        }
+    // Makes a folder the open project and shows it in the Explorer.
+    private void OpenFolderPath(string path)
+    {
+        ViewModel.LoadFolder(path);
+        ViewModel.Project.RootPath = path;
+        ViewModel.Settings.Save();
+        OnProjectFolderChangedForGit();
+
+        // Switch the side bar to the Explorer properly - hiding whichever panel was showing (such
+        // as Source Control, where Open Folder and Clone Repository are), not just checking its button.
+        ExplorerToggle.IsChecked = true;
+        ActivateLeftPanel(ExplorerToggle, ExplorerPanel, "Explorer");
     }
 
     private void CloseFolder()

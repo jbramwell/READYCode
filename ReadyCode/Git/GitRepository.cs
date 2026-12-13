@@ -197,6 +197,51 @@ public sealed class GitRepository
         RunWithPathsAsync("restore", ["restore", "--worktree"], paths, cancellationToken);
 
     /// <summary>
+    /// How long a clone may run. Much longer than <see cref="NetworkTimeout"/>: a big repository
+    /// on a slow connection takes a while, and the user can cancel it.
+    /// </summary>
+    public static readonly TimeSpan CloneTimeout = TimeSpan.FromMinutes(60);
+
+    /// <summary>
+    /// Clones a repository into a new folder.
+    /// </summary>
+    /// <param name="runner">Runs git.exe.</param>
+    /// <param name="url">The repository's URL (HTTPS or SSH) or a local path.</param>
+    /// <param name="folder">The folder to clone into: it mustn't exist, or must be empty.</param>
+    /// <param name="cancellationToken">Stops the clone when cancelled.</param>
+    /// <exception cref="GitCommandException">
+    /// Git couldn't reach the repository, it doesn't exist, access was refused, or the folder isn't empty.
+    /// </exception>
+    public static async Task CloneAsync(GitRunner runner, string url, string folder, CancellationToken cancellationToken = default)
+    {
+        string parent = Path.GetDirectoryName(Path.GetFullPath(folder)) ?? folder;
+        Directory.CreateDirectory(parent);
+        var result = await runner.RunAsync(parent, ["clone", "--quiet", "--", url.Trim(), folder],
+            timeout: CloneTimeout, cancellationToken: cancellationToken);
+        if (!result.Success)
+            throw new GitCommandException("clone", result.ExitCode, result.StdErr);
+    }
+
+    /// <summary>
+    /// Gets the folder name a clone of <paramref name="url"/> gets by default, as Git chooses it:
+    /// the last part of the URL without ".git" - "READYCode" for
+    /// <c>https://github.com/jbramwell/READYCode.git</c> or <c>git@github.com:jbramwell/READYCode.git</c>.
+    /// </summary>
+    /// <param name="url">The repository's URL or path.</param>
+    /// <returns>The name, or an empty string if the URL has none.</returns>
+    public static string GetCloneFolderName(string url)
+    {
+        string name = url.Trim().TrimEnd('/', '\\');
+        if (name.EndsWith(".git", StringComparison.OrdinalIgnoreCase)) name = name[..^4];
+        name = name.TrimEnd('/', '\\');
+        int cut = name.LastIndexOfAny(['/', '\\', ':']);
+        name = cut >= 0 ? name[(cut + 1)..] : name;
+        // Drop characters Windows doesn't allow in folder names.
+        name = string.Concat(name.Where(c => !Path.GetInvalidFileNameChars().Contains(c)));
+        return name is "." or ".." ? string.Empty : name;
+    }
+
+    /// <summary>
     /// Gets the local and remote-tracking branches: local ones first, each group by name.
     /// Remotes' <c>HEAD</c> pointers (<c>origin/HEAD</c>) aren't included.
     /// </summary>

@@ -318,6 +318,11 @@ public class AppSettings
     public bool GitHideGitFolder { get; set; } = true;
 
     /// <summary>
+    /// The folder the last clone went in, suggested for the next one. Empty until the first clone.
+    /// </summary>
+    public string GitCloneParentFolder { get; set; } = "";
+
+    /// <summary>
     /// How Pull and Sync combine remote commits with local ones: "GitConfig" (the user's own
     /// pull.rebase / pull.ff settings), "Merge", "Rebase" or "FastForwardOnly".
     /// </summary>

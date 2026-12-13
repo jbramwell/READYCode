@@ -148,6 +148,7 @@ public partial class MainWindow
 
         InitializeStashCommands();
         InitializeBranchCommands();
+        InitializeCloneCommand();
         InitializeAutoFetch();
 
         _gitMonitor = new GitStatusMonitor(TimeSpan.FromMilliseconds(300));
@@ -273,6 +274,7 @@ public partial class MainWindow
         GitInstallButton.Visibility     = settings.GitEnabled && _gitRunner == null ? Visibility.Visible : Visibility.Collapsed;
         GitOpenSettingsButton.Visibility = !settings.GitEnabled || _gitRunner == null ? Visibility.Visible : Visibility.Collapsed;
         GitOpenFolderButton.Visibility  = _gitRunner != null && !ViewModel.Project.IsOpen ? Visibility.Visible : Visibility.Collapsed;
+        GitCloneButton.Visibility       = _gitRunner != null && settings.GitEnabled && _gitUnsafeRepositoryPath == null && _gitRepository == null ? Visibility.Visible : Visibility.Collapsed;
         GitInitButton.Visibility        = _gitRunner != null && ViewModel.Project.IsOpen && _gitRepository == null && _gitUnsafeRepositoryPath == null ? Visibility.Visible : Visibility.Collapsed;
         GitTrustFolderButton.Visibility = _gitRunner != null && _gitUnsafeRepositoryPath != null ? Visibility.Visible : Visibility.Collapsed;
     }
