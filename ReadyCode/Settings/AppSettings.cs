@@ -312,6 +312,12 @@ public class AppSettings
     public bool GitShowExplorerDecorations { get; set; } = true;
 
     /// <summary>
+    /// When true, the editor shows a strip next to the text marking lines that are new, changed
+    /// or removed since the version Git has, as VS Code does.
+    /// </summary>
+    public bool GitShowGutterChanges { get; set; } = true;
+
+    /// <summary>
     /// When true, the Explorer doesn't show ".git" folders (Git's own storage, which editing by
     /// hand can damage). Applies whether or not source control is turned on.
     /// </summary>

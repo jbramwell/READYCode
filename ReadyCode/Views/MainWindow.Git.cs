@@ -149,6 +149,7 @@ public partial class MainWindow
         InitializeStashCommands();
         InitializeBranchCommands();
         InitializeCloneCommand();
+        InitializeGitGutter();
         InitializeAutoFetch();
 
         _gitMonitor = new GitStatusMonitor(TimeSpan.FromMilliseconds(300));
@@ -341,6 +342,7 @@ public partial class MainWindow
             ApplyExplorerGitDecorations(GitDecorationMap.Empty);
             UpdateCommitPlaceholder(null);
             UpdateSyncButton(null);
+            RefreshGitGutterBase();
             return;
         }
 
@@ -378,6 +380,8 @@ public partial class MainWindow
             : GitDecorationMap.Empty);
         UpdateCommitPlaceholder(snapshot.Branch);
         UpdateSyncButton(changedFiles == 0 ? snapshot.Branch : null);
+        // Staging or committing changes Git's version of the open file.
+        RefreshGitGutterBase();
         CommandManager.InvalidateRequerySuggested();
     }
 

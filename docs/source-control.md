@@ -209,6 +209,20 @@ The clone runs in the background, with the status bar's sync arrows spinning and
 
 READYCode doesn't switch or create branches, or list older stashes, yet. Use Git from a terminal for those. **Open in Terminal** opens one in the right folder. READYCode notices the changes Git makes and updates the panel.
 
+## Changes in the editor
+
+While you edit a file in a repository, a narrow strip between the line numbers and the text marks what has changed, as in VS Code:
+
+- a **green bar** beside new lines
+- a **blue bar** beside changed lines (including a line replaced by several)
+- a **red triangle** between two lines where lines were removed
+
+The markers update as you type, before you save. They compare your text with the version Git has staged, which is the last commit's version until you stage the file. Staging the file clears them. Tokenized `.prg` files are compared as BASIC, line by line. Files Git doesn't track yet show no markers.
+
+Click a marker to open the file's diff, as clicking it in the Source Control panel does. The diff shows the saved file, so save first to include your latest edits.
+
+To turn the markers off, clear **Show changed lines in the editor gutter** in [Preferences > Source Control](preferences.md#source-control--git).
+
 ## Explorer decorations
 
 The Explorer colors changed files and shows their status letter, as the Source Control panel does. A folder containing changes shows a dot, colored by the most important change inside it (a conflict outranks a modification, which outranks a new file). You can turn this off in Preferences.

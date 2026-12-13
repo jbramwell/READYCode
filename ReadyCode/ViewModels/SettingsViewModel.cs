@@ -37,6 +37,7 @@ public class SettingsViewModel : INotifyPropertyChanged
     private bool _gitSaveBeforeCommit;
     private bool _gitSmartCommit;
     private bool _gitShowExplorerDecorations;
+    private bool _gitShowGutterChanges;
     private bool _gitHideGitFolder;
     private string _gitAutoFetch;
     private string _gitPullMode;
@@ -92,6 +93,7 @@ public class SettingsViewModel : INotifyPropertyChanged
         _gitSaveBeforeCommit = settings.GitSaveBeforeCommit;
         _gitSmartCommit = settings.GitSmartCommit;
         _gitShowExplorerDecorations = settings.GitShowExplorerDecorations;
+        _gitShowGutterChanges = settings.GitShowGutterChanges;
         _gitHideGitFolder = settings.GitHideGitFolder;
         _gitPullMode = settings.GitPullMode is "Merge" or "Rebase" or "FastForwardOnly" ? settings.GitPullMode : "GitConfig";
         _gitAutoFetch = settings.GitAutoFetch is "Default" or "All" ? settings.GitAutoFetch : "Off";
@@ -501,6 +503,15 @@ public class SettingsViewModel : INotifyPropertyChanged
     }
 
     /// <summary>
+    /// Gets or sets whether the editor marks new, changed and removed lines next to the text.
+    /// </summary>
+    public bool GitShowGutterChanges
+    {
+        get => _gitShowGutterChanges;
+        set { if (_gitShowGutterChanges == value) return; _gitShowGutterChanges = value; OnPropertyChanged(); }
+    }
+
+    /// <summary>
     /// Gets or sets whether the Explorer colors changed files and shows their status letter.
     /// </summary>
     public bool GitShowExplorerDecorations
@@ -713,6 +724,7 @@ public class SettingsViewModel : INotifyPropertyChanged
         settings.GitSaveBeforeCommit = GitSaveBeforeCommit;
         settings.GitSmartCommit = GitSmartCommit;
         settings.GitShowExplorerDecorations = GitShowExplorerDecorations;
+        settings.GitShowGutterChanges = GitShowGutterChanges;
         settings.GitHideGitFolder = GitHideGitFolder;
         settings.GitPullMode = _gitPullMode;
         settings.GitAutoFetch = _gitAutoFetch;

@@ -167,5 +167,9 @@
     <SolidColorBrush x:Key="ThemeGitUntracked"  Color="#AAFF66"/>
     <SolidColorBrush x:Key="ThemeGitDeleted"    Color="#FF9999"/>
     <SolidColorBrush x:Key="ThemeGitConflict"   Color="#FFB066"/>
+    <!-- Editor change gutter: new, changed and removed lines since the version Git has -->
+    <SolidColorBrush x:Key="ThemeGitGutterAdded"    Color="#AAFF66"/>
+    <SolidColorBrush x:Key="ThemeGitGutterModified" Color="#AAFFEE"/>
+    <SolidColorBrush x:Key="ThemeGitGutterDeleted"  Color="#FF7777"/>
 
 </ResourceDictionary>
