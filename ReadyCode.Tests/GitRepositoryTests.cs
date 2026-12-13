@@ -350,6 +350,86 @@ public class GitRepositoryTests
     }
 
     [GitFact]
+    public async Task PullAsync_Merge_WhenDiverged_MakesMergeCommit()
+    {
+        var (remote, other, repo, git) = await CreateDivergedAsync();
+        using (remote) using (other) using (repo)
+        {
+            await git.PullAsync(GitPullMode.Merge);
+
+            Assert.Equal("2", await ParentCountAsync(repo));
+            Assert.True(File.Exists(Path.Combine(repo.Root, "LIB.BAS")));
+        }
+    }
+
+    [GitFact]
+    public async Task PullAsync_Rebase_WhenDiverged_KeepsHistoryLinear()
+    {
+        var (remote, other, repo, git) = await CreateDivergedAsync();
+        using (remote) using (other) using (repo)
+        {
+            await git.PullAsync(GitPullMode.Rebase);
+
+            Assert.Equal("1", await ParentCountAsync(repo));
+            var branch = (await git.GetStatusAsync()).Branch;
+            Assert.Equal((1, 0), (branch.Ahead, branch.Behind));
+            Assert.True(File.Exists(Path.Combine(repo.Root, "LIB.BAS")));
+        }
+    }
+
+    [GitFact]
+    public async Task PullAsync_FastForwardOnly_WhenDiverged_ThrowsAndExplains()
+    {
+        var (remote, other, repo, git) = await CreateDivergedAsync();
+        using (remote) using (other) using (repo)
+        {
+            var ex = await Assert.ThrowsAsync<GitCommandException>(() => git.PullAsync(GitPullMode.FastForwardOnly));
+
+            Assert.Contains("Preferences", ex.Message);
+            Assert.False(File.Exists(Path.Combine(repo.Root, "LIB.BAS")));
+        }
+    }
+
+    [GitFact]
+    public async Task PullAsync_GitConfig_FollowsPullRebase()
+    {
+        var (remote, other, repo, git) = await CreateDivergedAsync();
+        using (remote) using (other) using (repo)
+        {
+            await repo.GitAsync("config", "pull.rebase", "true");
+
+            await git.PullAsync(GitPullMode.GitConfig);
+
+            Assert.Equal("1", await ParentCountAsync(repo));
+        }
+    }
+
+    // A clone and its remote that have each gained a commit the other doesn't have.
+    private static async Task<(GitTestRepo Remote, GitTestRepo Other, GitTestRepo Repo, GitRepository Git)> CreateDivergedAsync()
+    {
+        var remote = await CreateBareRemoteAsync();
+        var repo = await GitTestRepo.CreateAsync();
+        await repo.GitAsync("remote", "add", "origin", remote.Root);
+        await repo.CommitFileAsync("GAME.BAS", "10 REM GAME", "First");
+        var git = await repo.OpenAsync();
+        await git.PushAsync((await git.GetStatusAsync()).Branch);
+
+        var other = GitTestRepo.CreateFolder();
+        await other.GitAsync("clone", "--quiet", remote.Root, ".");
+        await other.GitAsync("config", "user.name", "Other User");
+        await other.GitAsync("config", "user.email", "other@example.com");
+        await other.CommitFileAsync("LIB.BAS", "10 REM LIB", "From the other clone");
+        await other.GitAsync("push", "--quiet");
+
+        await repo.CommitFileAsync("MORE.BAS", "10 REM MORE", "Local commit");
+        return (remote, other, repo, git);
+    }
+
+    // How many parents HEAD has: 2 for a merge commit.
+    private static async Task<string> ParentCountAsync(GitTestRepo repo) =>
+        (await repo.GitAsync("log", "-1", "--format=%P", "HEAD")).Split(' ', StringSplitOptions.RemoveEmptyEntries).Length.ToString();
+
+    [GitFact]
     public async Task CommitAsync_Amend_ReplacesLastCommit()
     {
         using var repo = await GitTestRepo.CreateAsync();

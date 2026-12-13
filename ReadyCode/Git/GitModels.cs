@@ -4,6 +4,24 @@
 namespace ReadyCode.Git;
 
 /// <summary>
+/// How a pull brings the current branch up to date with its remote branch.
+/// </summary>
+public enum GitPullMode
+{
+    /// <summary>Whatever the user's own Git configuration says (<c>pull.rebase</c>, <c>pull.ff</c>).</summary>
+    GitConfig,
+
+    /// <summary>Merge the remote branch in (<c>--no-rebase</c>).</summary>
+    Merge,
+
+    /// <summary>Replay local commits on top of the remote branch (<c>--rebase</c>).</summary>
+    Rebase,
+
+    /// <summary>Only move the branch forward; refuse when the branches have diverged (<c>--ff-only</c>).</summary>
+    FastForwardOnly,
+}
+
+/// <summary>
 /// The kind of entry a line of <c>git status --porcelain=v2</c> output describes.
 /// </summary>
 public enum GitEntryType

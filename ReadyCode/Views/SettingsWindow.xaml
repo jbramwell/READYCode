@@ -884,6 +884,38 @@
                             <Border Style="{StaticResource SettingRow}">
                                 <StackPanel IsEnabled="{Binding GitEnabled}">
                                     <TextBlock Style="{StaticResource SettingLabel}"
+                                               Text="Pull"/>
+                                    <TextBlock Style="{StaticResource SettingDesc}"
+                                               Text="How Pull and Sync combine new commits from the remote with your own when both have changed."/>
+                                    <RadioButton x:Name="GitPullGitConfigRadio"
+                                                 Content="Use my Git settings (pull.rebase)"
+                                                 GroupName="GitPullMode"
+                                                 IsChecked="{Binding IsGitPullGitConfig}"
+                                                 FontSize="12"
+                                                 Margin="0,0,0,6"/>
+                                    <RadioButton x:Name="GitPullMergeRadio"
+                                                 Content="Merge"
+                                                 GroupName="GitPullMode"
+                                                 IsChecked="{Binding IsGitPullMerge}"
+                                                 FontSize="12"
+                                                 Margin="0,0,0,6"/>
+                                    <RadioButton x:Name="GitPullRebaseRadio"
+                                                 Content="Rebase (replay your commits on top of the remote's)"
+                                                 GroupName="GitPullMode"
+                                                 IsChecked="{Binding IsGitPullRebase}"
+                                                 FontSize="12"
+                                                 Margin="0,0,0,6"/>
+                                    <RadioButton x:Name="GitPullFastForwardRadio"
+                                                 Content="Fast-forward only (stop if both have changed)"
+                                                 GroupName="GitPullMode"
+                                                 IsChecked="{Binding IsGitPullFastForwardOnly}"
+                                                 FontSize="12"/>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource SettingRow}">
+                                <StackPanel IsEnabled="{Binding GitEnabled}">
+                                    <TextBlock Style="{StaticResource SettingLabel}"
                                                Text="Auto fetch"/>
                                     <TextBlock Style="{StaticResource SettingDesc}"
                                                Text="Fetches new commits from the remote in the background, so the status bar shows when there's something to pull. This contacts the remote's server, so it's off by default. It never asks you to sign in, and runs only while READYCode is the active window."/>

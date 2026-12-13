@@ -115,7 +115,7 @@ The arrow beside **Commit** opens a menu:
 These are in the **Git** menu and the panel's **...** menu:
 
 - **Fetch** - downloads new commits from the remotes without changing your files. The status bar then shows how far behind you are.
-- **Pull** - brings your branch up to date with its remote branch. Whether Git merges or rebases follows your own `pull.rebase` setting. If your branch and the remote branch have both changed and that setting isn't made, Git explains how to choose.
+- **Pull** - brings your branch up to date with its remote branch. If your branch and the remote branch have both changed, the **Pull** setting in [Preferences > Source Control](preferences.md#source-control--git) decides whether they're merged, rebased, or not combined at all. By default it follows your own Git `pull.rebase` setting; if that isn't set either, Git explains how to choose.
 - **Push** - uploads your commits. If the branch isn't on the remote yet, READYCode publishes it to `origin` (or the only remote) and sets it to track the new remote branch.
 - **Sync** - pulls, then pushes.
 

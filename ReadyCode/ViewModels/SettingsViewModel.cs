@@ -39,6 +39,7 @@ public class SettingsViewModel : INotifyPropertyChanged
     private bool _gitShowExplorerDecorations;
     private bool _gitHideGitFolder;
     private string _gitAutoFetch;
+    private string _gitPullMode;
     private string _gitAutoFetchPeriodText;
     private string _lineNumberPaddingText;
     private bool _autoNumberLines;
@@ -92,6 +93,7 @@ public class SettingsViewModel : INotifyPropertyChanged
         _gitSmartCommit = settings.GitSmartCommit;
         _gitShowExplorerDecorations = settings.GitShowExplorerDecorations;
         _gitHideGitFolder = settings.GitHideGitFolder;
+        _gitPullMode = settings.GitPullMode is "Merge" or "Rebase" or "FastForwardOnly" ? settings.GitPullMode : "GitConfig";
         _gitAutoFetch = settings.GitAutoFetch is "Default" or "All" ? settings.GitAutoFetch : "Off";
         _gitAutoFetchPeriodText = settings.GitAutoFetchPeriodSeconds.ToString();
         _lineNumberPaddingText = settings.LineNumberPadding.ToString();
@@ -409,6 +411,44 @@ public class SettingsViewModel : INotifyPropertyChanged
         set { if (_gitHideGitFolder == value) return; _gitHideGitFolder = value; OnPropertyChanged(); }
     }
 
+    /// <summary>Gets or sets whether Pull follows the user's own Git configuration.</summary>
+    public bool IsGitPullGitConfig
+    {
+        get => _gitPullMode == "GitConfig";
+        set { if (value) SetGitPullMode("GitConfig"); }
+    }
+
+    /// <summary>Gets or sets whether Pull merges.</summary>
+    public bool IsGitPullMerge
+    {
+        get => _gitPullMode == "Merge";
+        set { if (value) SetGitPullMode("Merge"); }
+    }
+
+    /// <summary>Gets or sets whether Pull rebases.</summary>
+    public bool IsGitPullRebase
+    {
+        get => _gitPullMode == "Rebase";
+        set { if (value) SetGitPullMode("Rebase"); }
+    }
+
+    /// <summary>Gets or sets whether Pull only fast-forwards.</summary>
+    public bool IsGitPullFastForwardOnly
+    {
+        get => _gitPullMode == "FastForwardOnly";
+        set { if (value) SetGitPullMode("FastForwardOnly"); }
+    }
+
+    private void SetGitPullMode(string mode)
+    {
+        if (_gitPullMode == mode) return;
+        _gitPullMode = mode;
+        OnPropertyChanged(nameof(IsGitPullGitConfig));
+        OnPropertyChanged(nameof(IsGitPullMerge));
+        OnPropertyChanged(nameof(IsGitPullRebase));
+        OnPropertyChanged(nameof(IsGitPullFastForwardOnly));
+    }
+
     /// <summary>
     /// Gets or sets whether automatic fetching is off.
     /// </summary>
@@ -674,6 +714,7 @@ public class SettingsViewModel : INotifyPropertyChanged
         settings.GitSmartCommit = GitSmartCommit;
         settings.GitShowExplorerDecorations = GitShowExplorerDecorations;
         settings.GitHideGitFolder = GitHideGitFolder;
+        settings.GitPullMode = _gitPullMode;
         settings.GitAutoFetch = _gitAutoFetch;
         settings.GitAutoFetchPeriodSeconds = int.Parse(GitAutoFetchPeriodText);
         settings.LineNumberPadding = int.Parse(LineNumberPaddingText);

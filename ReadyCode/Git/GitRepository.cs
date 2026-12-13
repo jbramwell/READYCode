@@ -407,19 +407,36 @@ public sealed class GitRepository
     }
 
     /// <summary>
-    /// Brings the current branch up to date with its upstream branch. Whether that merges or
-    /// rebases follows the user's own <c>pull.rebase</c> setting.
+    /// Brings the current branch up to date with its upstream branch.
     /// </summary>
+    /// <param name="mode">
+    /// Whether to merge, rebase or only fast-forward; <see cref="GitPullMode.GitConfig"/> leaves it
+    /// to the user's own <c>pull.rebase</c> and <c>pull.ff</c> settings.
+    /// </param>
     /// <param name="cancellationToken">Stops the command when cancelled.</param>
     /// <exception cref="GitCommandException">
     /// Git couldn't reach the remote, the branch has no upstream, the changes conflict, or the
-    /// branches have diverged and Git wasn't told how to reconcile them.
+    /// branches have diverged and couldn't be reconciled the way <paramref name="mode"/> asks.
     /// </exception>
-    public async Task PullAsync(CancellationToken cancellationToken = default)
+    public async Task PullAsync(GitPullMode mode = GitPullMode.GitConfig, CancellationToken cancellationToken = default)
     {
         // --no-edit: a merge commit takes Git's default message instead of waiting for an editor.
-        var result = await Runner.RunAsync(Root, ["pull", "--quiet", "--no-edit"],
-            timeout: NetworkTimeout, cancellationToken: cancellationToken);
+        List<string> args = ["pull", "--quiet", "--no-edit"];
+        switch (mode)
+        {
+            case GitPullMode.Merge:           args.Add("--no-rebase"); break;
+            case GitPullMode.Rebase:          args.Add("--rebase"); break;
+            case GitPullMode.FastForwardOnly: args.Add("--ff-only"); break;
+        }
+
+        var result = await Runner.RunAsync(Root, args, timeout: NetworkTimeout, cancellationToken: cancellationToken);
+        if (!result.Success && mode == GitPullMode.FastForwardOnly
+            && result.StdErr.Contains("Not possible to fast-forward", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new GitCommandException("pull", result.ExitCode,
+                "Your branch and its remote branch both have new commits, so it can't simply be moved forward. "
+                + "To combine them, change Pull in Preferences › Source Control to Merge or Rebase, then pull again.");
+        }
         ThrowIfFailed("pull", result);
     }
 

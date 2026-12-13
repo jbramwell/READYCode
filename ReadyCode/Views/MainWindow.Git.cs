@@ -833,6 +833,14 @@ public partial class MainWindow
         ViewModel.SetStatus($"Synced with {branch.Upstream}.");
     }, cancellable: true);
 
+    private GitPullMode CurrentPullMode => ViewModel.Settings.GitPullMode switch
+    {
+        "Merge"           => GitPullMode.Merge,
+        "Rebase"          => GitPullMode.Rebase,
+        "FastForwardOnly" => GitPullMode.FastForwardOnly,
+        _                 => GitPullMode.GitConfig,
+    };
+
     // Pulls, then brings open tabs and the Explorer in line with the files the pull changed.
     // Returns the branch afterwards.
     private async Task<GitBranchInfo> PullCoreAsync(GitRepository repo, CancellationToken cancellationToken)
@@ -844,7 +852,7 @@ public partial class MainWindow
 
         try
         {
-            await repo.PullAsync(cancellationToken);
+            await repo.PullAsync(CurrentPullMode, cancellationToken);
         }
         finally
         {

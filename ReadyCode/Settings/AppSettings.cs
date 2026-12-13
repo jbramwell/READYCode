@@ -318,6 +318,12 @@ public class AppSettings
     public bool GitHideGitFolder { get; set; } = true;
 
     /// <summary>
+    /// How Pull and Sync combine remote commits with local ones: "GitConfig" (the user's own
+    /// pull.rebase / pull.ff settings), "Merge", "Rebase" or "FastForwardOnly".
+    /// </summary>
+    public string GitPullMode { get; set; } = "GitConfig";
+
+    /// <summary>
     /// Which remotes READYCode fetches from in the background: "Off" (never), "Default" (the
     /// current branch's remote, else "origin") or "All". Off by default because fetching contacts
     /// the remote's server.
