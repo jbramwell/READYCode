@@ -26,7 +26,9 @@ The panel follows the folder open in the Explorer:
 
 ## The status bar
 
-When a repository is open, the left end of the status bar shows the current branch. A `*` after the name means there are uncommitted changes. If the branch tracks a remote branch and they differ, `↓n ↑n` shows how many commits you are behind and ahead. Click the branch name to open the Source Control panel.
+When a repository is open, the left end of the status bar shows the current branch. A `*` after the name means there are uncommitted changes. Click the branch name to open the Source Control panel.
+
+Next to the branch is the **Synchronize Changes** button (two circling arrows). Click it to pull and then push, as **Git > Sync** does; for a branch that isn't on the remote yet, it publishes the branch. If the branch differs from its remote branch, the button also shows how many commits there are to pull (`↓`) and push (`↑`), for example `2↓ 1↑`. The arrows spin while a fetch, pull, push or sync is running.
 
 When `HEAD` is detached, the status bar shows the short commit ID instead of a branch name.
 
@@ -122,6 +124,14 @@ When there's nothing to commit but your branch is ahead of or behind its remote 
 After a pull, open tabs are brought up to date as described in [Files changed on disk](file-management.md#files-changed-on-disk).
 
 While a fetch, pull, push or sync is running, a **Cancel** button appears in the status bar. Use it if the command is taking too long, for example when a server isn't responding. A command that can't continue also stops on its own after 5 minutes. If a cancelled pull leaves Git reporting that `index.lock` exists, make sure no other Git program is running, then delete `.git\index.lock`.
+
+### Auto fetch
+
+To have READYCode fetch for you, turn on **Auto fetch** in [Preferences > Source Control](preferences.md#source-control--git). It fetches from the current branch's remote (or from all remotes, if you choose that) a few seconds after you open a folder, then every 3 minutes by default. The status bar's sync arrows spin while it runs, and the ↓ count shows any new commits to pull. Auto fetch never changes your files.
+
+Auto fetch runs only while READYCode is the active window. If a fetch falls due while you're in another program, it runs when you switch back. It steps aside for any Git command you start, and a Fetch, Pull, Push or Sync you run restarts its clock.
+
+Auto fetch never asks you to sign in or for an SSH key's passphrase. If the remote needs either, the fetch fails and the status bar says so once. Run **Fetch** yourself to sign in, and auto fetch uses the saved sign-in from then on.
 
 Signing in to GitHub and other HTTPS servers is handled by Git Credential Manager, which comes with Git for Windows and shows its own sign-in window the first time.
 

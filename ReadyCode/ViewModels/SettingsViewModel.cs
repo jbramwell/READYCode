@@ -38,6 +38,8 @@ public class SettingsViewModel : INotifyPropertyChanged
     private bool _gitSmartCommit;
     private bool _gitShowExplorerDecorations;
     private bool _gitHideGitFolder;
+    private string _gitAutoFetch;
+    private string _gitAutoFetchPeriodText;
     private string _lineNumberPaddingText;
     private bool _autoNumberLines;
     private string _autoNumberIncrementText;
@@ -90,6 +92,8 @@ public class SettingsViewModel : INotifyPropertyChanged
         _gitSmartCommit = settings.GitSmartCommit;
         _gitShowExplorerDecorations = settings.GitShowExplorerDecorations;
         _gitHideGitFolder = settings.GitHideGitFolder;
+        _gitAutoFetch = settings.GitAutoFetch is "Default" or "All" ? settings.GitAutoFetch : "Off";
+        _gitAutoFetchPeriodText = settings.GitAutoFetchPeriodSeconds.ToString();
         _lineNumberPaddingText = settings.LineNumberPadding.ToString();
         _autoNumberLines = settings.AutoNumberLines;
         _autoNumberIncrementText = settings.AutoNumberIncrement.ToString();
@@ -406,6 +410,57 @@ public class SettingsViewModel : INotifyPropertyChanged
     }
 
     /// <summary>
+    /// Gets or sets whether automatic fetching is off.
+    /// </summary>
+    public bool IsGitAutoFetchOff
+    {
+        get => _gitAutoFetch == "Off";
+        set { if (value) SetGitAutoFetch("Off"); }
+    }
+
+    /// <summary>
+    /// Gets or sets whether automatic fetching uses the current branch's remote.
+    /// </summary>
+    public bool IsGitAutoFetchDefault
+    {
+        get => _gitAutoFetch == "Default";
+        set { if (value) SetGitAutoFetch("Default"); }
+    }
+
+    /// <summary>
+    /// Gets or sets whether automatic fetching uses every remote.
+    /// </summary>
+    public bool IsGitAutoFetchAll
+    {
+        get => _gitAutoFetch == "All";
+        set { if (value) SetGitAutoFetch("All"); }
+    }
+
+    private void SetGitAutoFetch(string mode)
+    {
+        if (_gitAutoFetch == mode) return;
+        _gitAutoFetch = mode;
+        OnPropertyChanged(nameof(IsGitAutoFetchOff));
+        OnPropertyChanged(nameof(IsGitAutoFetchDefault));
+        OnPropertyChanged(nameof(IsGitAutoFetchAll));
+        OnPropertyChanged(nameof(IsGitAutoFetchOn));
+    }
+
+    /// <summary>
+    /// Gets whether automatic fetching is on (either mode), which enables the period box.
+    /// </summary>
+    public bool IsGitAutoFetchOn => _gitAutoFetch != "Off";
+
+    /// <summary>
+    /// Gets or sets the seconds between automatic fetches, as entered text, before validation.
+    /// </summary>
+    public string GitAutoFetchPeriodText
+    {
+        get => _gitAutoFetchPeriodText;
+        set { if (_gitAutoFetchPeriodText == value) return; _gitAutoFetchPeriodText = value; OnPropertyChanged(); }
+    }
+
+    /// <summary>
     /// Gets or sets whether the Explorer colors changed files and shows their status letter.
     /// </summary>
     public bool GitShowExplorerDecorations
@@ -583,6 +638,9 @@ public class SettingsViewModel : INotifyPropertyChanged
         if (!int.TryParse(ViceMonitorPortText, out int monitorPort) || monitorPort < 1 || monitorPort > 65535)
             return "Please enter a valid port number (1-65535) for the VICE monitor port.";
 
+        if (!int.TryParse(GitAutoFetchPeriodText, out int fetchPeriod) || fetchPeriod < 30 || fetchPeriod > 86400)
+            return "Please enter a number of seconds between 30 and 86400 for the auto fetch period.";
+
         return null;
     }
 
@@ -616,6 +674,8 @@ public class SettingsViewModel : INotifyPropertyChanged
         settings.GitSmartCommit = GitSmartCommit;
         settings.GitShowExplorerDecorations = GitShowExplorerDecorations;
         settings.GitHideGitFolder = GitHideGitFolder;
+        settings.GitAutoFetch = _gitAutoFetch;
+        settings.GitAutoFetchPeriodSeconds = int.Parse(GitAutoFetchPeriodText);
         settings.LineNumberPadding = int.Parse(LineNumberPaddingText);
         settings.AutoNumberLines = AutoNumberLines;
         settings.AutoNumberIncrement = int.Parse(AutoNumberIncrementText);

@@ -318,6 +318,18 @@ public class AppSettings
     public bool GitHideGitFolder { get; set; } = true;
 
     /// <summary>
+    /// Which remotes READYCode fetches from in the background: "Off" (never), "Default" (the
+    /// current branch's remote, else "origin") or "All". Off by default because fetching contacts
+    /// the remote's server.
+    /// </summary>
+    public string GitAutoFetch { get; set; } = "Off";
+
+    /// <summary>
+    /// Seconds between automatic fetches when <see cref="GitAutoFetch"/> isn't "Off".
+    /// </summary>
+    public int GitAutoFetchPeriodSeconds { get; set; } = 180;
+
+    /// <summary>
     /// URL of the READYCode GitHub repository, opened by Help &gt; Visit READYCode on GitHub.
     /// </summary>
     public string GitHubUrl { get; set; } = "https://github.com/jbramwell/READYCode";

@@ -29,6 +29,17 @@
             <Setter Property="Margin"     Value="0,0,0,1"/>
         </Style>
 
+        <!-- Text beside a control on the same line, such as "Every [180] seconds". Dims when
+             disabled, as the controls next to it do. -->
+        <Style x:Key="SettingInlineLabel" TargetType="TextBlock" BasedOn="{StaticResource SettingLabel}">
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Style.Triggers>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Opacity" Value="0.5"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
         <Style x:Key="SettingDesc" TargetType="TextBlock">
             <Setter Property="FontSize"      Value="11"/>
             <Setter Property="Foreground"    Value="{DynamicResource ThemeSettingsDescFg}"/>
@@ -867,6 +878,47 @@
                                     <CheckBox Content="Show changes in the Explorer (colors and status letters)"
                                               FontSize="12"
                                               IsChecked="{Binding GitShowExplorerDecorations}"/>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource SettingRow}">
+                                <StackPanel IsEnabled="{Binding GitEnabled}">
+                                    <TextBlock Style="{StaticResource SettingLabel}"
+                                               Text="Auto fetch"/>
+                                    <TextBlock Style="{StaticResource SettingDesc}"
+                                               Text="Fetches new commits from the remote in the background, so the status bar shows when there's something to pull. This contacts the remote's server, so it's off by default. It never asks you to sign in, and runs only while READYCode is the active window."/>
+                                    <RadioButton x:Name="GitAutoFetchOffRadio"
+                                                 Content="Off"
+                                                 GroupName="GitAutoFetch"
+                                                 IsChecked="{Binding IsGitAutoFetchOff}"
+                                                 FontSize="12"
+                                                 Margin="0,0,0,6"/>
+                                    <RadioButton x:Name="GitAutoFetchDefaultRadio"
+                                                 Content="From the current branch's remote"
+                                                 GroupName="GitAutoFetch"
+                                                 IsChecked="{Binding IsGitAutoFetchDefault}"
+                                                 FontSize="12"
+                                                 Margin="0,0,0,6"/>
+                                    <RadioButton x:Name="GitAutoFetchAllRadio"
+                                                 Content="From all remotes"
+                                                 GroupName="GitAutoFetch"
+                                                 IsChecked="{Binding IsGitAutoFetchAll}"
+                                                 FontSize="12"
+                                                 Margin="0,0,0,10"/>
+                                    <StackPanel Orientation="Horizontal"
+                                                IsEnabled="{Binding IsGitAutoFetchOn}">
+                                        <TextBlock Text="Every"
+                                                   Style="{StaticResource SettingInlineLabel}"
+                                                   Margin="0,0,8,0"/>
+                                        <TextBox x:Name="GitAutoFetchPeriodBox"
+                                                 Width="80"
+                                                 VerticalContentAlignment="Center"
+                                                 AutomationProperties.Name="Auto fetch period in seconds"
+                                                 Text="{Binding GitAutoFetchPeriodText, UpdateSourceTrigger=PropertyChanged}"/>
+                                        <TextBlock Text="seconds (default 180)"
+                                                   Style="{StaticResource SettingInlineLabel}"
+                                                   Margin="8,0,0,0"/>
+                                    </StackPanel>
                                 </StackPanel>
                             </Border>
 

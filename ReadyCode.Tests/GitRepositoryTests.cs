@@ -286,6 +286,70 @@ public class GitRepositoryTests
     }
 
     [GitFact]
+    public async Task FetchInBackgroundAsync_DefaultRemote_FetchesTheBranchesRemote()
+    {
+        using var remote = await CreateBareRemoteAsync();
+        using var repo = await GitTestRepo.CreateAsync();
+        await repo.GitAsync("remote", "add", "upstream", remote.Root);
+        await repo.CommitFileAsync("GAME.BAS", "10 PRINT \"HI\"\n");
+        var git = await repo.OpenAsync();
+        var branch = (await git.GetStatusAsync()).Branch;
+        await git.PushAsync(branch);
+
+        using var other = GitTestRepo.CreateFolder();
+        await other.GitAsync("clone", "--quiet", remote.Root, ".");
+        await other.GitAsync("config", "user.name", "Other User");
+        await other.GitAsync("config", "user.email", "other@example.com");
+        await other.CommitFileAsync("LIB.BAS", "10 REM LIB\n", "From the other clone");
+        await other.GitAsync("push", "--quiet");
+
+        // Not "origin": the branch's own remote is the default.
+        Assert.True(await git.FetchInBackgroundAsync(allRemotes: false, branch.Head));
+
+        Assert.Equal(1, (await git.GetStatusAsync()).Branch.Behind);
+        Assert.False(File.Exists(Path.Combine(repo.Root, "LIB.BAS")));
+    }
+
+    [GitFact]
+    public async Task FetchInBackgroundAsync_AllRemotes_FetchesEveryRemote()
+    {
+        using var first = await CreateBareRemoteAsync();
+        using var second = await CreateBareRemoteAsync();
+        using var repo = await GitTestRepo.CreateAsync();
+        await repo.CommitFileAsync("GAME.BAS", "10 PRINT \"HI\"\n");
+        await repo.GitAsync("remote", "add", "origin", first.Root);
+        await repo.GitAsync("remote", "add", "backup", second.Root);
+        await repo.GitAsync("push", "--quiet", "backup", "HEAD:refs/heads/side");
+        var git = await repo.OpenAsync();
+
+        Assert.True(await git.FetchInBackgroundAsync(allRemotes: true, head: null));
+
+        Assert.Contains("backup/side", await repo.GitAsync("branch", "-r"));
+    }
+
+    [GitFact]
+    public async Task FetchInBackgroundAsync_NoRemote_ReturnsFalse()
+    {
+        using var repo = await GitTestRepo.CreateAsync();
+        await repo.CommitFileAsync("GAME.BAS", "10 PRINT \"HI\"\n");
+        var git = await repo.OpenAsync();
+
+        Assert.False(await git.FetchInBackgroundAsync(allRemotes: false, head: "main"));
+        Assert.False(await git.FetchInBackgroundAsync(allRemotes: true, head: "main"));
+    }
+
+    [GitFact]
+    public async Task FetchInBackgroundAsync_UnreachableRemote_Throws()
+    {
+        using var repo = await GitTestRepo.CreateAsync();
+        await repo.CommitFileAsync("GAME.BAS", "10 PRINT \"HI\"\n");
+        await repo.GitAsync("remote", "add", "origin", Path.Combine(repo.Root, "no-such-remote"));
+        var git = await repo.OpenAsync();
+
+        await Assert.ThrowsAsync<GitCommandException>(() => git.FetchInBackgroundAsync(allRemotes: false, head: null));
+    }
+
+    [GitFact]
     public async Task CommitAsync_Amend_ReplacesLastCommit()
     {
         using var repo = await GitTestRepo.CreateAsync();

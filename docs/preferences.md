@@ -66,6 +66,7 @@ See [Transferring to Hardware and Emulators](c64-ultimate-and-vice.md) for what 
 - **Save open files before committing** - saves open files in the repository that have unsaved changes before committing, so the commit includes them. On by default.
 - **When nothing is staged, offer to stage and commit all changes** - committing with nothing staged offers to stage everything first. When this is off, the commit stops and explains instead. On by default.
 - **Show changes in the Explorer** - colors changed files in the Explorer and shows their status letter. On by default.
+- **Auto fetch** - fetches new commits in the background, so the status bar shows when there's something to pull. Choose **Off** (the default), **From the current branch's remote** or **From all remotes**, and how many seconds to wait between fetches (30 to 86,400; the default is 180). Auto fetch contacts the remote's server, runs only while READYCode is the active window, and never asks you to sign in.
 - **Hide .git folders in the Explorer** - keeps Git's own `.git` folder, where it stores the repository's history, out of the Explorer, so it isn't edited by accident. On by default, and applies even when source control is turned off.
 
 See [Source Control (Git)](source-control.md) for how these are used.

@@ -580,6 +580,10 @@ public partial class MainWindow
     private void TrackRecentFile(string path)
     {
         RememberDiskState(path);
+        // Don't rely on the file watcher alone to show a save in Source Control (it can miss
+        // changes, e.g. on a network drive or after a buffer overflow). Cheap: refreshes that
+        // overlap are folded into one.
+        RequestGitRefresh();
         ViewModel.Settings.AddRecentFile(path);
         ViewModel.Settings.Save();
         RefreshRecentFiles();

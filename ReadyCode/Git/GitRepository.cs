@@ -346,6 +346,67 @@ public sealed class GitRepository
     }
 
     /// <summary>
+    /// How long a background fetch may run before it's stopped. Shorter than
+    /// <see cref="NetworkTimeout"/>: nobody is waiting on it, and a stuck one blocks the next.
+    /// </summary>
+    public static readonly TimeSpan BackgroundFetchTimeout = TimeSpan.FromSeconds(90);
+
+    /// <summary>
+    /// Fetches in the background without ever asking for input: Git Credential Manager is told
+    /// not to show its sign-in window, and SSH not to ask for a passphrase. If a remote needs
+    /// either, the fetch fails instead.
+    /// </summary>
+    /// <param name="allRemotes">
+    /// True to fetch every remote; false to fetch only the default one - the current branch's
+    /// remote, else <c>origin</c>, else the only remote.
+    /// </param>
+    /// <param name="head">The current branch, or null when HEAD isn't on one.</param>
+    /// <param name="cancellationToken">Stops the command when cancelled.</param>
+    /// <returns>False if there was no remote to fetch from.</returns>
+    /// <exception cref="GitCommandException">Git couldn't reach the remote, or was refused.</exception>
+    public async Task<bool> FetchInBackgroundAsync(bool allRemotes, string? head, CancellationToken cancellationToken = default)
+    {
+        var remotes = await GetRemotesAsync(cancellationToken);
+        if (remotes.Count == 0)
+            return false;
+
+        List<string> args = ["-c", "credential.interactive=never"];
+
+        // BatchMode stops SSH from prompting for a passphrase or a new host key. Only when the
+        // user hasn't chosen their own SSH program, which this would replace.
+        bool customSsh = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("GIT_SSH_COMMAND"))
+            || !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("GIT_SSH"))
+            || (await Runner.RunAsync(Root, ["config", "--get", "core.sshCommand"], cancellationToken: cancellationToken)).Success;
+        if (!customSsh)
+            args.AddRange(["-c", "core.sshCommand=ssh -o BatchMode=yes"]);
+
+        args.AddRange(["fetch", "--quiet", "--prune"]);
+        if (allRemotes)
+        {
+            args.Add("--all");
+        }
+        else
+        {
+            string? remote = null;
+            if (head != null)
+            {
+                var configured = await Runner.RunAsync(Root, ["config", "--get", $"branch.{head}.remote"], cancellationToken: cancellationToken);
+                string name = configured.StdOut.Trim();
+                if (configured.Success && remotes.Contains(name))
+                    remote = name;
+            }
+            remote ??= remotes.Contains("origin") ? "origin" : remotes.Count == 1 ? remotes[0] : null;
+            if (remote == null)
+                return false;
+            args.Add(remote);
+        }
+
+        var result = await Runner.RunAsync(Root, args, timeout: BackgroundFetchTimeout, cancellationToken: cancellationToken);
+        ThrowIfFailed("fetch", result);
+        return true;
+    }
+
+    /// <summary>
     /// Brings the current branch up to date with its upstream branch. Whether that merges or
     /// rebases follows the user's own <c>pull.rebase</c> setting.
     /// </summary>

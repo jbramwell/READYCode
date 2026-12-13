@@ -53,6 +53,7 @@ public class MainViewModel : INotifyPropertyChanged
     private string _gitPanelMessage = string.Empty;
     private bool _isGitBusy;
     private bool _canCancelGitOperation;
+    private bool _isGitFetchingInBackground;
     private ObservableCollection<FileTreeItem> _folderItems = new();
     private string _explorerTitle = "EXPLORER";
     private ObservableCollection<C64UFileItem> _c64uFileItems = new();
@@ -360,8 +361,36 @@ public class MainViewModel : INotifyPropertyChanged
     public bool CanCancelGitOperation
     {
         get => _canCancelGitOperation;
-        set { if (_canCancelGitOperation == value) return; _canCancelGitOperation = value; OnPropertyChanged(); }
+        set
+        {
+            if (_canCancelGitOperation == value) return;
+            _canCancelGitOperation = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(IsGitSyncSpinning));
+        }
     }
+
+    /// <summary>
+    /// Gets or sets whether an automatic fetch (Preferences › Source Control) is running. It
+    /// doesn't make the panel busy; a command the user starts stops it.
+    /// </summary>
+    public bool IsGitFetchingInBackground
+    {
+        get => _isGitFetchingInBackground;
+        set
+        {
+            if (_isGitFetchingInBackground == value) return;
+            _isGitFetchingInBackground = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(IsGitSyncSpinning));
+        }
+    }
+
+    /// <summary>
+    /// Gets whether the status bar's sync arrows spin: while Git talks to a remote, whether the
+    /// user started it or auto fetch did.
+    /// </summary>
+    public bool IsGitSyncSpinning => _canCancelGitOperation || _isGitFetchingInBackground;
 
     /// <summary>
     /// Gets the sections of the Source Control panel (Merge Changes, Staged Changes, Changes) that

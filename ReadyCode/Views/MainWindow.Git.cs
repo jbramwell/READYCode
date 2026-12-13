@@ -47,6 +47,9 @@ public partial class MainWindow
     // arrives late is dropped rather than shown.
     private int _gitRepositoryGeneration;
 
+    // The current branch from the last status read, or null (detached HEAD, or no status yet).
+    private string? _gitBranchHead;
+
     #endregion
 
     #region Source Control Commands
@@ -151,6 +154,8 @@ public partial class MainWindow
         GitOpenInTerminalCommand     = new RelayCommand(_ => OpenGitFolderInTerminal(), _ => ViewModel.Project.IsOpen);
         GitSettingsCommand           = new RelayCommand(_ => OpenSettingsDialog("git"));
 
+        InitializeAutoFetch();
+
         _gitMonitor = new GitStatusMonitor(TimeSpan.FromMilliseconds(300));
         _gitMonitor.RefreshRequested += (_, _) => Dispatcher.BeginInvoke(() =>
         {
@@ -240,6 +245,7 @@ public partial class MainWindow
         CommandManager.InvalidateRequerySuggested();
 
         if (repository != null) RequestGitRefresh();
+        RestartAutoFetch();
     }
 
     // Shows the right thing in the Source Control panel for the current state: the change list,
@@ -324,8 +330,10 @@ public partial class MainWindow
         if (snapshot == null || repository == null)
         {
             ViewModel.GitChangeGroups.Clear();
+            _gitBranchHead = null;
             ViewModel.GitBranchText = string.Empty;
             ViewModel.GitSyncText   = string.Empty;
+            GitStatusSyncButton.Visibility = Visibility.Collapsed;
             ViewModel.GitChangeCount = 0;
             ApplyExplorerGitDecorations(GitDecorationMap.Empty);
             UpdateCommitPlaceholder(null);
@@ -354,10 +362,12 @@ public partial class MainWindow
 
         int changedFiles = snapshot.Changes.Count(c => !c.IsIgnored);
         ViewModel.GitChangeCount = changedFiles;
+        _gitBranchHead = snapshot.Branch.Head;
         ViewModel.GitBranchText  = snapshot.Branch.DisplayName + (changedFiles > 0 ? "*" : string.Empty);
         ViewModel.GitSyncText    = snapshot.Branch.Upstream != null && (snapshot.Branch.Ahead > 0 || snapshot.Branch.Behind > 0)
-            ? $"↓{snapshot.Branch.Behind} ↑{snapshot.Branch.Ahead}"
+            ? $"{snapshot.Branch.Behind}↓ {snapshot.Branch.Ahead}↑"
             : string.Empty;
+        UpdateStatusBarSyncButton(repository, snapshot.Branch);
 
         ApplyExplorerGitDecorations(ViewModel.Settings.GitShowExplorerDecorations
             ? GitDecorationMap.Build(repository.Root, snapshot.Changes)
@@ -420,6 +430,24 @@ public partial class MainWindow
         GitSyncButton.Visibility  = showSync ? Visibility.Visible : Visibility.Collapsed;
         GitCommitSplit.Visibility = showSync ? Visibility.Collapsed : Visibility.Visible;
     }
+
+    // The status bar's sync button: shown when there's a branch to sync, with a tooltip naming
+    // the repository, as VS Code's does ("ReadyCode (Git) - Synchronize Changes").
+    private void UpdateStatusBarSyncButton(GitRepository repository, GitBranchInfo branch)
+    {
+        bool canSync = !branch.IsDetached && !branch.IsUnborn;
+        GitStatusSyncButton.Visibility = canSync ? Visibility.Visible : Visibility.Collapsed;
+        if (!canSync) return;
+
+        string name = Path.GetFileName(repository.Root.TrimEnd(Path.DirectorySeparatorChar));
+        GitStatusSyncButton.ToolTip = branch.Upstream == null
+            ? $"{name} (Git) - Publish Branch"
+            : $"{name} (Git) - Synchronize Changes";
+    }
+
+    // Not bound to GitSyncCommand: a disabled button is dimmed, and this one has to stay bright
+    // while it spins. A click while a command is running is ignored by RunGitOperationAsync.
+    private async void GitStatusSync_Click(object sender, RoutedEventArgs e) => await SyncAsync();
 
     private void UpdateCommitPlaceholder(GitBranchInfo? branch)
     {
@@ -487,7 +515,10 @@ public partial class MainWindow
         ViewModel.IsGitBusy = true;
         try
         {
+            await StopAutoFetchAsync();
             await operation(repository, cts.Token);
+            // Fetch, pull, push and sync all bring the remote branches up to date.
+            if (cancellable) ResetAutoFetchClock();
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
         {
