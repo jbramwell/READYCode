@@ -197,51 +197,228 @@ public sealed class GitRepository
         RunWithPathsAsync("restore", ["restore", "--worktree"], paths, cancellationToken);
 
     /// <summary>
-    /// Stashes the unstaged changes, including untracked files, and leaves what's staged in
-    /// place, ready to commit. Bring the changes back with <see cref="PopStashAsync"/>.
+    /// Sets changes aside in a new stash, which becomes the latest (<c>stash@{0}</c>).
     /// </summary>
+    /// <param name="mode">Which changes to stash. Untracked files go with All and Unstaged.</param>
+    /// <param name="message">The stash's message, or null or blank for Git's "WIP on ..." one.</param>
     /// <param name="cancellationToken">Stops the command when cancelled.</param>
+    /// <returns>False if there was nothing to stash.</returns>
     /// <exception cref="GitCommandException">
-    /// Git couldn't stash - for example the branch has no commits yet.
+    /// Git couldn't stash - for example the branch has no commits yet, or (for
+    /// <see cref="GitStashMode.Staged"/>) Git is older than 2.35.
     /// </exception>
-    public async Task StashUnstagedAsync(CancellationToken cancellationToken = default)
+    public async Task<bool> StashAsync(GitStashMode mode, string? message = null, CancellationToken cancellationToken = default)
     {
-        // --keep-index stashes everything but puts the staged changes straight back, so only the
-        // unstaged ones go away. Stash passes Git its own ":/" pathspec, which the runner's
-        // literal-pathspec setting would break.
-        var result = await Runner.RunAsync(Root, ["--no-literal-pathspecs", "stash", "push", "--quiet", "--keep-index", "--include-untracked"],
-            cancellationToken: cancellationToken);
+        string? before = await GetLatestStashCommitAsync(cancellationToken);
+
+        // Stash passes Git its own ":/" pathspec, which the runner's literal-pathspec setting
+        // would break.
+        List<string> args = ["--no-literal-pathspecs", "stash", "push", "--quiet"];
+        args.AddRange(mode switch
+        {
+            GitStashMode.Staged   => ["--staged"],
+            // --keep-index stashes everything but puts the staged changes straight back, so only
+            // the unstaged ones go away.
+            GitStashMode.Unstaged => ["--keep-index", "--include-untracked"],
+            _                     => ["--include-untracked"],
+        });
+        if (!string.IsNullOrWhiteSpace(message))
+            args.AddRange(["--message", message.Trim()]);
+
+        var result = await Runner.RunAsync(Root, args, cancellationToken: cancellationToken);
+        if (!result.Success && mode == GitStashMode.Staged && result.StdErr.Contains("unknown option", StringComparison.OrdinalIgnoreCase))
+            throw new GitCommandException("stash", result.ExitCode,
+                "Stashing only the staged changes needs Git 2.35 or later. Update Git for Windows, or use Stash All Changes.");
         ThrowIfFailed("stash", result);
+
+        // "No local changes to save" isn't an error to Git; a new stash on top is the only sign.
+        return await GetLatestStashCommitAsync(cancellationToken) != before;
     }
 
     /// <summary>
-    /// Gets the files the most recent stash changes, including untracked files it holds, or an
-    /// empty list if there is no stash.
+    /// Sets the unstaged changes, including untracked files, aside and leaves what's staged in
+    /// place, ready to commit.
+    /// </summary>
+    /// <param name="cancellationToken">Stops the command when cancelled.</param>
+    /// <exception cref="GitCommandException">Git couldn't stash - for example the branch has no commits yet.</exception>
+    public Task<bool> StashUnstagedAsync(CancellationToken cancellationToken = default) =>
+        StashAsync(GitStashMode.Unstaged, null, cancellationToken);
+
+    /// <summary>
+    /// Gets the stash list, most recent first.
+    /// </summary>
+    /// <param name="cancellationToken">Stops the command when cancelled.</param>
+    /// <exception cref="GitCommandException">Git couldn't read the stash list.</exception>
+    public async Task<IReadOnlyList<GitStash>> GetStashesAsync(CancellationToken cancellationToken = default)
+    {
+        var result = await Runner.RunAsync(Root, ["stash", "list", "-z", "--format=%H%x1f%ct%x1f%gs"],
+            cancellationToken: cancellationToken);
+        ThrowIfFailed("stash", result);
+        return ParseStashList(result.StdOut);
+    }
+
+    /// <summary>
+    /// Parses <c>git stash list -z --format=%H%x1f%ct%x1f%gs</c> output.
+    /// </summary>
+    /// <param name="output">Git's output.</param>
+    public static IReadOnlyList<GitStash> ParseStashList(string output)
+    {
+        var stashes = new List<GitStash>();
+        foreach (string entry in output.Split('\0', StringSplitOptions.RemoveEmptyEntries))
+        {
+            string[] fields = entry.Trim('\n').Split('\x1f', 3);
+            if (fields.Length < 3 || fields[0].Length == 0) continue;
+
+            var created = long.TryParse(fields[1], out long seconds)
+                ? DateTimeOffset.FromUnixTimeSeconds(seconds)
+                : DateTimeOffset.MinValue;
+
+            // "On main: my message" when a message was given, "WIP on main: 1a2b3c4 Last commit"
+            // when not. A branch name can't contain ':', so the first one ends it.
+            string subject = fields[2];
+            string? branch = null;
+            string message = subject;
+            foreach (string prefix in (string[])["On ", "WIP on "])
+            {
+                int colon = subject.IndexOf(": ", StringComparison.Ordinal);
+                if (subject.StartsWith(prefix, StringComparison.Ordinal) && colon > prefix.Length)
+                {
+                    branch = subject[prefix.Length..colon];
+                    if (prefix == "On ") message = subject[(colon + 2)..];
+                    break;
+                }
+            }
+            if (branch == "(no branch)") branch = null;
+
+            stashes.Add(new GitStash(stashes.Count, fields[0], branch, message, created));
+        }
+        return stashes;
+    }
+
+    /// <summary>
+    /// Gets the files a stash changes, including the untracked files it holds.
+    /// </summary>
+    /// <param name="stash">The stash, from <see cref="GetStashesAsync"/>.</param>
+    /// <param name="cancellationToken">Stops the command when cancelled.</param>
+    /// <exception cref="GitCommandException">Git couldn't read the stash.</exception>
+    public async Task<IReadOnlyList<GitStashFile>> GetStashFilesAsync(GitStash stash, CancellationToken cancellationToken = default)
+    {
+        string commit = stash.CommitId;
+        var diff = await Runner.RunAsync(Root, ["diff", "--name-status", "-z", "--no-renames", $"{commit}^1", commit],
+            cancellationToken: cancellationToken);
+        ThrowIfFailed("stash", diff);
+
+        var files = new List<GitStashFile>();
+        string[] parts = diff.StdOut.Split('\0', StringSplitOptions.RemoveEmptyEntries);
+        for (int i = 0; i + 1 < parts.Length; i += 2)
+        {
+            var status = parts[i] switch
+            {
+                "A" => GitDisplayStatus.Added,
+                "D" => GitDisplayStatus.Deleted,
+                _   => GitDisplayStatus.Modified,
+            };
+            files.Add(new GitStashFile(parts[i + 1], status));
+        }
+
+        // Untracked files are kept in a third parent commit, when there are any.
+        if (await HasUntrackedCommitAsync(commit, cancellationToken))
+        {
+            var untracked = await Runner.RunAsync(Root, ["ls-tree", "-r", "--name-only", "-z", $"{commit}^3"],
+                cancellationToken: cancellationToken);
+            ThrowIfFailed("stash", untracked);
+            files.AddRange(untracked.StdOut.Split('\0', StringSplitOptions.RemoveEmptyEntries)
+                .Select(path => new GitStashFile(path, GitDisplayStatus.Untracked)));
+        }
+
+        files.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Path, b.Path));
+        return files;
+    }
+
+    /// <summary>
+    /// Gets a file's contents before and after a stash's changes, for a diff.
+    /// </summary>
+    /// <param name="stash">The stash, from <see cref="GetStashesAsync"/>.</param>
+    /// <param name="file">One of its files, from <see cref="GetStashFilesAsync"/>.</param>
+    /// <param name="cancellationToken">Stops the command when cancelled.</param>
+    /// <returns>The two versions; null for a side where the file doesn't exist.</returns>
+    public async Task<(byte[]? Before, byte[]? After)> GetStashFileVersionsAsync(GitStash stash, GitStashFile file,
+        CancellationToken cancellationToken = default)
+    {
+        string commit = stash.CommitId;
+        if (file.Status == GitDisplayStatus.Untracked)
+            return (null, await GetFileBytesAsync($"{commit}^3", file.Path, cancellationToken));
+
+        byte[]? before = file.Status == GitDisplayStatus.Added ? null : await GetFileBytesAsync($"{commit}^1", file.Path, cancellationToken);
+        byte[]? after  = file.Status == GitDisplayStatus.Deleted ? null : await GetFileBytesAsync(commit, file.Path, cancellationToken);
+        return (before, after);
+    }
+
+    /// <summary>
+    /// Gets the files the most recent stash changes, including untracked files it holds, as
+    /// paths relative to the repository root - or an empty list if there is no stash.
     /// </summary>
     /// <param name="cancellationToken">Stops the command when cancelled.</param>
     public async Task<IReadOnlyList<string>> GetLatestStashPathsAsync(CancellationToken cancellationToken = default)
     {
-        var result = await Runner.RunAsync(Root,
-            ["stash", "show", "--name-only", "--include-untracked", "-z", "stash@{0}"],
-            cancellationToken: cancellationToken);
-        return result.Success
-            ? result.StdOut.Split('\0', StringSplitOptions.RemoveEmptyEntries)
-            : [];
+        var stashes = await GetStashesAsync(cancellationToken);
+        return stashes.Count == 0
+            ? []
+            : (await GetStashFilesAsync(stashes[0], cancellationToken)).Select(f => f.Path).ToList();
     }
 
     /// <summary>
-    /// Applies the most recent stash to the work tree and removes it from the stash list. If the
-    /// changes conflict with the work tree, Git keeps the stash and reports the conflict.
+    /// Applies a stash's changes to the work tree and keeps the stash. If they conflict with the
+    /// work tree, Git leaves conflict markers and reports the conflict.
     /// </summary>
+    /// <param name="stash">The stash, or null for the latest.</param>
     /// <param name="cancellationToken">Stops the command when cancelled.</param>
     /// <exception cref="GitCommandException">
-    /// There's no stash, or applying it conflicts with changes in the work tree.
+    /// There's no such stash (any more), or applying it conflicts with changes in the work tree.
     /// </exception>
-    public async Task PopStashAsync(CancellationToken cancellationToken = default)
+    public async Task ApplyStashAsync(GitStash? stash = null, CancellationToken cancellationToken = default)
     {
-        var result = await Runner.RunAsync(Root, ["--no-literal-pathspecs", "stash", "pop", "--quiet"], cancellationToken: cancellationToken);
-        ThrowIfFailed("stash", result);
+        string reference = await ResolveStashReferenceAsync(stash, cancellationToken);
+        ThrowIfFailed("stash", await Runner.RunAsync(Root, ["--no-literal-pathspecs", "stash", "apply", "--quiet", reference],
+            cancellationToken: cancellationToken));
     }
+
+    /// <summary>
+    /// Applies a stash's changes to the work tree and removes it from the stash list. If they
+    /// conflict with the work tree, Git keeps the stash and reports the conflict.
+    /// </summary>
+    /// <param name="stash">The stash, or null for the latest.</param>
+    /// <param name="cancellationToken">Stops the command when cancelled.</param>
+    /// <exception cref="GitCommandException">
+    /// There's no such stash (any more), or applying it conflicts with changes in the work tree.
+    /// </exception>
+    public async Task PopStashAsync(GitStash? stash = null, CancellationToken cancellationToken = default)
+    {
+        string reference = await ResolveStashReferenceAsync(stash, cancellationToken);
+        ThrowIfFailed("stash", await Runner.RunAsync(Root, ["--no-literal-pathspecs", "stash", "pop", "--quiet", reference],
+            cancellationToken: cancellationToken));
+    }
+
+    /// <summary>
+    /// Deletes a stash without applying it.
+    /// </summary>
+    /// <param name="stash">The stash.</param>
+    /// <param name="cancellationToken">Stops the command when cancelled.</param>
+    /// <exception cref="GitCommandException">There's no such stash any more.</exception>
+    public async Task DropStashAsync(GitStash stash, CancellationToken cancellationToken = default)
+    {
+        string reference = await ResolveStashReferenceAsync(stash, cancellationToken);
+        ThrowIfFailed("stash", await Runner.RunAsync(Root, ["stash", "drop", "--quiet", reference],
+            cancellationToken: cancellationToken));
+    }
+
+    /// <summary>
+    /// Deletes every stash.
+    /// </summary>
+    /// <param name="cancellationToken">Stops the command when cancelled.</param>
+    /// <exception cref="GitCommandException">Git couldn't clear the stash list.</exception>
+    public async Task ClearStashesAsync(CancellationToken cancellationToken = default) =>
+        ThrowIfFailed("stash", await Runner.RunAsync(Root, ["stash", "clear"], cancellationToken: cancellationToken));
 
     /// <summary>
     /// Commits what's staged.
@@ -523,6 +700,32 @@ public sealed class GitRepository
             stdin: string.Join('\0', list),
             cancellationToken: cancellationToken);
         ThrowIfFailed(command, result);
+    }
+
+    private async Task<string?> GetLatestStashCommitAsync(CancellationToken cancellationToken)
+    {
+        var result = await Runner.RunAsync(Root, ["rev-parse", "--quiet", "--verify", "refs/stash"], cancellationToken: cancellationToken);
+        return result.Success ? result.StdOut.Trim() : null;
+    }
+
+    // Stash commits made with untracked files have a third parent holding them.
+    private async Task<bool> HasUntrackedCommitAsync(string commit, CancellationToken cancellationToken)
+    {
+        var result = await Runner.RunAsync(Root, ["rev-list", "--parents", "--max-count=1", commit], cancellationToken: cancellationToken);
+        return result.Success && result.StdOut.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Length >= 4;
+    }
+
+    // A stash's index shifts when one above it is dropped, so find it again by its commit: the
+    // list in the panel may be a moment old, or changed by Git in a terminal.
+    private async Task<string> ResolveStashReferenceAsync(GitStash? stash, CancellationToken cancellationToken)
+    {
+        var stashes = await GetStashesAsync(cancellationToken);
+        if (stashes.Count == 0)
+            throw new GitCommandException("stash", 0, "There are no stashes.");
+        if (stash == null)
+            return stashes[0].Reference;
+        return stashes.FirstOrDefault(s => s.CommitId == stash.CommitId)?.Reference
+            ?? throw new GitCommandException("stash", 0, $"The stash \"{stash.Message}\" no longer exists. It may have been dropped or popped outside READYCode.");
     }
 
     private static void ThrowIfFailed(string command, GitResult result)

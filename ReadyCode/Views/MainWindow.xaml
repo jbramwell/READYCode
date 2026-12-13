@@ -2419,15 +2419,27 @@
                                 Style="{StaticResource MenuItemIconText}"/>
                     </MenuItem.Icon>
                 </MenuItem>
-                <MenuItem Header="Stash _Unstaged Changes"
-                        Command="{Binding GitStashUnstagedCommand}">
+                <MenuItem x:Name="GitStashMenu"
+                        Header="St_ash">
                     <MenuItem.Icon>
                         <Path Data="{StaticResource GitStashGeometry}"
                                 Style="{StaticResource GitMenuIconPath}"/>
                     </MenuItem.Icon>
+                    <MenuItem Header="Stash _All Changes..."
+                            Command="{Binding GitStashAllCommand}"/>
+                    <MenuItem Header="Stash _Staged Changes..."
+                            Command="{Binding GitStashStagedCommand}"/>
+                    <MenuItem Header="Stash _Unstaged Changes..."
+                            Command="{Binding GitStashUnstagedCommand}"/>
+                    <Separator/>
+                    <MenuItem Header="_Apply Latest Stash"
+                            Command="{Binding GitApplyLatestStashCommand}"/>
+                    <MenuItem Header="_Pop Latest Stash"
+                            Command="{Binding GitPopStashCommand}"/>
+                    <Separator/>
+                    <MenuItem Header="_Drop All Stashes..."
+                            Command="{Binding GitDropAllStashesCommand}"/>
                 </MenuItem>
-                <MenuItem Header="_Pop Latest Stash"
-                        Command="{Binding GitPopStashCommand}"/>
                 <Separator/>
                 <MenuItem Header="_Fetch"
                         Command="{Binding GitFetchCommand}"/>
@@ -4722,6 +4734,24 @@
                             <MenuItem Header="_Reveal in File Explorer"
                                     Click="GitRevealItem_Click"/>
                         </ContextMenu>
+                        <!-- Click handlers, not commands: the menu's DataContext is the stash row. -->
+                        <ContextMenu x:Key="GitStashContextMenu"
+                                x:Shared="False">
+                            <MenuItem Header="_Apply Stash"
+                                    Click="GitStashApply_Click"/>
+                            <MenuItem Header="_Pop Stash"
+                                    Click="GitStashPop_Click"/>
+                            <MenuItem Header="Open _Changes"
+                                    Click="GitStashOpenChanges_Click"/>
+                            <Separator/>
+                            <MenuItem Header="_Drop Stash..."
+                                    Click="GitStashDrop_Click"/>
+                        </ContextMenu>
+                        <ContextMenu x:Key="GitStashFileContextMenu"
+                                x:Shared="False">
+                            <MenuItem Header="Open _Changes"
+                                    Click="GitStashFileOpenChanges_Click"/>
+                        </ContextMenu>
                     </Grid.Resources>
                     <DockPanel Background="{DynamicResource ThemeFolderExplorerBg}">
                         <Border DockPanel.Dock="Top"
@@ -4778,10 +4808,22 @@
                                                 <MenuItem Header="_Fetch"
                                                         Command="{Binding GitFetchCommand}"/>
                                                 <Separator/>
-                                                <MenuItem Header="Stash _Unstaged Changes"
-                                                        Command="{Binding GitStashUnstagedCommand}"/>
-                                                <MenuItem Header="_Pop Latest Stash"
-                                                        Command="{Binding GitPopStashCommand}"/>
+                                                <MenuItem Header="St_ash">
+                                                    <MenuItem Header="Stash _All Changes..."
+                                                            Command="{Binding GitStashAllCommand}"/>
+                                                    <MenuItem Header="Stash _Staged Changes..."
+                                                            Command="{Binding GitStashStagedCommand}"/>
+                                                    <MenuItem Header="Stash _Unstaged Changes..."
+                                                            Command="{Binding GitStashUnstagedCommand}"/>
+                                                    <Separator/>
+                                                    <MenuItem Header="_Apply Latest Stash"
+                                                            Command="{Binding GitApplyLatestStashCommand}"/>
+                                                    <MenuItem Header="_Pop Latest Stash"
+                                                            Command="{Binding GitPopStashCommand}"/>
+                                                    <Separator/>
+                                                    <MenuItem Header="_Drop All Stashes..."
+                                                            Command="{Binding GitDropAllStashesCommand}"/>
+                                                </MenuItem>
                                                 <Separator/>
                                                 <MenuItem Header="Open in File _Explorer"
                                                         Command="{Binding GitOpenInFileExplorerCommand}"/>
@@ -5255,6 +5297,227 @@
                                                 <Setter TargetName="statusLetter"
                                                         Property="Foreground"
                                                         Value="{DynamicResource ThemeGitConflict}"/>
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+
+                                    <!-- Stashes: the last section. A stash expands to its files. -->
+                                    <HierarchicalDataTemplate DataType="{x:Type models:GitStashGroup}"
+                                            ItemsSource="{Binding Items}"
+                                            ItemContainerStyle="{StaticResource ExplorerTreeItemStyle}">
+                                        <Grid x:Name="stashHeader"
+                                                Background="Transparent">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{Binding Title}"
+                                                    FontSize="12"
+                                                    FontWeight="SemiBold"
+                                                    Foreground="{DynamicResource ThemeFileFg}"
+                                                    Margin="0,2"
+                                                    TextTrimming="CharacterEllipsis"
+                                                    VerticalAlignment="Center"/>
+                                            <StackPanel x:Name="stashHeaderActions"
+                                                    Grid.Column="1"
+                                                    Orientation="Horizontal"
+                                                    Visibility="Collapsed">
+                                                <Button Style="{StaticResource GitIconButton}"
+                                                        ToolTip="Drop All Stashes"
+                                                        AutomationProperties.Name="Drop All Stashes"
+                                                        Command="{Binding DataContext.GitDropAllStashesCommand, RelativeSource={RelativeSource AncestorType=Window}}">
+                                                    <TextBlock Text="&#xE74D;"
+                                                            Style="{StaticResource GitIconGlyph}"/>
+                                                </Button>
+                                            </StackPanel>
+                                            <Border Grid.Column="2"
+                                                    Background="{DynamicResource ThemeSettingsAccent}"
+                                                    MinWidth="18"
+                                                    Height="18"
+                                                    CornerRadius="9"
+                                                    Padding="5,0"
+                                                    Margin="4,0,8,0"
+                                                    VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Count}"
+                                                        FontSize="10"
+                                                        FontWeight="Bold"
+                                                        Foreground="White"
+                                                        HorizontalAlignment="Center"
+                                                        VerticalAlignment="Center"/>
+                                            </Border>
+                                        </Grid>
+                                        <HierarchicalDataTemplate.Triggers>
+                                            <Trigger SourceName="stashHeader"
+                                                    Property="IsMouseOver"
+                                                    Value="True">
+                                                <Setter TargetName="stashHeaderActions"
+                                                        Property="Visibility"
+                                                        Value="Visible"/>
+                                            </Trigger>
+                                        </HierarchicalDataTemplate.Triggers>
+                                    </HierarchicalDataTemplate>
+
+                                    <HierarchicalDataTemplate DataType="{x:Type models:GitStashItem}"
+                                            ItemsSource="{Binding Files}"
+                                            ItemContainerStyle="{StaticResource GitChangeItemContainerStyle}">
+                                        <Grid x:Name="stashRow"
+                                                Background="Transparent"
+                                                ToolTip="{Binding ToolTip}"
+                                                ContextMenu="{StaticResource GitStashContextMenu}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Path Data="{StaticResource GitStashGeometry}"
+                                                    Style="{StaticResource GitIconPath}"
+                                                    Stroke="{DynamicResource ThemeFileFg}"
+                                                    VerticalAlignment="Center"
+                                                    Margin="0,0,6,0"/>
+                                            <DockPanel Grid.Column="1"
+                                                    LastChildFill="True"
+                                                    ClipToBounds="True">
+                                                <TextBlock DockPanel.Dock="Left"
+                                                        Text="{Binding Message}"
+                                                        FontSize="12"
+                                                        Foreground="{DynamicResource ThemeFileFg}"
+                                                        Margin="0,1"
+                                                        TextTrimming="CharacterEllipsis"
+                                                        VerticalAlignment="Center"/>
+                                                <TextBlock Text="{Binding Detail}"
+                                                        FontSize="11"
+                                                        Foreground="{DynamicResource ThemeSettingsDescFg}"
+                                                        Margin="6,1,0,1"
+                                                        VerticalAlignment="Center"
+                                                        TextTrimming="CharacterEllipsis"/>
+                                            </DockPanel>
+                                            <StackPanel x:Name="stashActions"
+                                                    Grid.Column="2"
+                                                    Orientation="Horizontal"
+                                                    Margin="0,0,8,0"
+                                                    Visibility="Collapsed">
+                                                <Button Style="{StaticResource GitIconButton}"
+                                                        ToolTip="Apply Stash"
+                                                        AutomationProperties.Name="Apply Stash"
+                                                        Command="{Binding DataContext.GitApplyStashCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                        CommandParameter="{Binding}">
+                                                    <TextBlock Text="&#xE73E;"
+                                                            Style="{StaticResource GitIconGlyph}"/>
+                                                </Button>
+                                                <Button Style="{StaticResource GitIconButton}"
+                                                        ToolTip="Pop Stash"
+                                                        AutomationProperties.Name="Pop Stash"
+                                                        Command="{Binding DataContext.GitPopStashItemCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                        CommandParameter="{Binding}">
+                                                    <TextBlock Text="&#xE898;"
+                                                            Style="{StaticResource GitIconGlyph}"/>
+                                                </Button>
+                                                <Button Style="{StaticResource GitIconButton}"
+                                                        ToolTip="Drop Stash"
+                                                        AutomationProperties.Name="Drop Stash"
+                                                        Command="{Binding DataContext.GitDropStashCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                        CommandParameter="{Binding}">
+                                                    <TextBlock Text="&#xE74D;"
+                                                            Style="{StaticResource GitIconGlyph}"/>
+                                                </Button>
+                                            </StackPanel>
+                                        </Grid>
+                                        <HierarchicalDataTemplate.Triggers>
+                                            <Trigger SourceName="stashRow"
+                                                    Property="IsMouseOver"
+                                                    Value="True">
+                                                <Setter TargetName="stashActions"
+                                                        Property="Visibility"
+                                                        Value="Visible"/>
+                                            </Trigger>
+                                        </HierarchicalDataTemplate.Triggers>
+                                    </HierarchicalDataTemplate>
+
+                                    <DataTemplate DataType="{x:Type models:GitStashFileItem}">
+                                        <Grid Background="Transparent"
+                                                ToolTip="{Binding ToolTip}"
+                                                ContextMenu="{StaticResource GitStashFileContextMenu}"
+                                                MouseLeftButtonUp="GitStashFileRow_MouseLeftButtonUp">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="&#xE8A5;"
+                                                    FontFamily="Segoe MDL2 Assets"
+                                                    FontSize="13"
+                                                    Foreground="{DynamicResource ThemeFileFg}"
+                                                    Width="18"
+                                                    Margin="0,0,4,0"
+                                                    VerticalAlignment="Center"/>
+                                            <DockPanel Grid.Column="1"
+                                                    LastChildFill="True"
+                                                    ClipToBounds="True">
+                                                <TextBlock x:Name="stashFileName"
+                                                        DockPanel.Dock="Left"
+                                                        Text="{Binding FileName}"
+                                                        FontSize="12"
+                                                        Foreground="{DynamicResource ThemeFileFg}"
+                                                        Margin="0,1"
+                                                        TextTrimming="CharacterEllipsis"
+                                                        VerticalAlignment="Center"/>
+                                                <TextBlock Text="{Binding FolderText}"
+                                                        FontSize="11"
+                                                        Foreground="{DynamicResource ThemeSettingsDescFg}"
+                                                        Margin="6,1,0,1"
+                                                        VerticalAlignment="Center"
+                                                        TextTrimming="CharacterEllipsis"/>
+                                            </DockPanel>
+                                            <TextBlock x:Name="stashFileLetter"
+                                                    Grid.Column="2"
+                                                    Text="{Binding Letter}"
+                                                    FontSize="11"
+                                                    FontWeight="SemiBold"
+                                                    Width="14"
+                                                    TextAlignment="Center"
+                                                    Margin="2,0,8,0"
+                                                    VerticalAlignment="Center"/>
+                                        </Grid>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding Status}"
+                                                    Value="Modified">
+                                                <Setter TargetName="stashFileName"
+                                                        Property="Foreground"
+                                                        Value="{DynamicResource ThemeGitModified}"/>
+                                                <Setter TargetName="stashFileLetter"
+                                                        Property="Foreground"
+                                                        Value="{DynamicResource ThemeGitModified}"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Status}"
+                                                    Value="Added">
+                                                <Setter TargetName="stashFileName"
+                                                        Property="Foreground"
+                                                        Value="{DynamicResource ThemeGitAdded}"/>
+                                                <Setter TargetName="stashFileLetter"
+                                                        Property="Foreground"
+                                                        Value="{DynamicResource ThemeGitAdded}"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Status}"
+                                                    Value="Untracked">
+                                                <Setter TargetName="stashFileName"
+                                                        Property="Foreground"
+                                                        Value="{DynamicResource ThemeGitUntracked}"/>
+                                                <Setter TargetName="stashFileLetter"
+                                                        Property="Foreground"
+                                                        Value="{DynamicResource ThemeGitUntracked}"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Status}"
+                                                    Value="Deleted">
+                                                <Setter TargetName="stashFileName"
+                                                        Property="Foreground"
+                                                        Value="{DynamicResource ThemeGitDeleted}"/>
+                                                <Setter TargetName="stashFileName"
+                                                        Property="TextDecorations"
+                                                        Value="Strikethrough"/>
+                                                <Setter TargetName="stashFileLetter"
+                                                        Property="Foreground"
+                                                        Value="{DynamicResource ThemeGitDeleted}"/>
                                             </DataTrigger>
                                         </DataTemplate.Triggers>
                                     </DataTemplate>

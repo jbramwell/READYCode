@@ -396,7 +396,11 @@ public class MainViewModel : INotifyPropertyChanged
     /// Gets the sections of the Source Control panel (Merge Changes, Staged Changes, Changes) that
     /// currently have files in them.
     /// </summary>
-    public ObservableCollection<GitChangeGroup> GitChangeGroups { get; } = [];
+    /// <remarks>
+    /// Holds <see cref="GitChangeGroup"/>s, then a <see cref="GitStashGroup"/> last when there
+    /// are stashes.
+    /// </remarks>
+    public ObservableCollection<object> GitChangeGroups { get; } = [];
 
     /// <summary>
     /// Gets or sets whether the left panel (folder explorer) is open.

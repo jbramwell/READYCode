@@ -84,9 +84,28 @@ Discarding a change can't be undone, so READYCode asks first. You can turn the q
 
 ### Stashing
 
-**Stash Unstaged Changes** saves your unstaged changes and new files in a Git stash, and puts those files back as they were. What you've staged stays. This lets you commit part of your work while the rest is put away. **Pop Latest Stash** brings the stashed changes back and removes the stash. Both are in the **Git** menu and the panel's **...** menu.
+A stash sets changes aside without committing them and puts the files back as they were, so you can work on something else and bring the changes back later. Stash commands are in **Git > Stash** and in the panel's **...** menu:
 
-Open tabs are brought up to date as described in [Files changed on disk](file-management.md#files-changed-on-disk). If the stashed changes conflict with changes you've made since, Git keeps the stash and READYCode shows Git's message.
+- **Stash All Changes...** - stashes everything, staged and unstaged, including new files.
+- **Stash Staged Changes...** - stashes only what's staged. Unstaged changes and new files stay. Needs Git 2.35 or later.
+- **Stash Unstaged Changes...** - stashes the unstaged changes and new files, and leaves what's staged ready to commit. This lets you commit part of your work while the rest is put away. The **Changes** heading has a button for it too.
+- **Apply Latest Stash** - brings back the most recent stash's changes and keeps the stash.
+- **Pop Latest Stash** - brings back the most recent stash's changes and removes the stash.
+- **Drop All Stashes...** - deletes every stash, after asking.
+
+Each stash command asks for an optional message, so you can tell your stashes apart. Leave it blank to use Git's own description, such as "WIP on main: 1a2b3c4 Add title screen".
+
+#### The Stashes section
+
+When the repository has stashes, a **Stashes** section appears at the bottom of the Source Control panel, newest first. Each row shows the stash's message, its name (such as `stash@{0}`) and how old it is. Hover over a stash for its buttons:
+
+- **Apply Stash** - brings back its changes and keeps the stash.
+- **Pop Stash** - brings back its changes and removes the stash.
+- **Drop Stash** - deletes the stash, after asking. Its changes can't be brought back.
+
+Right-click a stash for the same actions, plus **Open Changes**, which shows every file's diff. Expand a stash to see the files it changes, and click a file to see what the stash changes in it: the file as it was when you stashed it, compared with the commit it was stashed on. Tokenized programs show as BASIC, as in other diffs.
+
+Open tabs are brought up to date as described in [Files changed on disk](file-management.md#files-changed-on-disk). If a stash's changes conflict with changes you've made since, Git keeps the stash, READYCode shows Git's message, and the conflicting files are listed under **Merge Changes**.
 
 ## Committing
 
@@ -140,8 +159,7 @@ Signing in to GitHub and other HTTPS servers is handled by Git Credential Manage
 | Command | What it does |
 | --- | --- |
 | Commit or Stash... | Opens the Source Control panel, ready to type a commit message |
-| Stash Unstaged Changes | Sets aside unstaged changes and new files, keeping staged ones |
-| Pop Latest Stash | Brings back the most recent stash and removes it |
+| Stash | Stash all, staged or unstaged changes; apply or pop the latest stash; drop all stashes. See [Stashing](#stashing) |
 | Fetch, Pull, Push, Sync | See [Pushing, pulling and syncing](#pushing-pulling-and-syncing) |
 | Refresh | Re-reads the repository status |
 | Open in File Explorer | Opens the repository's top folder in Windows File Explorer |

@@ -102,12 +102,6 @@ public partial class MainWindow
     /// <summary>Gets the command that stops the fetch, pull or push that's running.</summary>
     public ICommand GitCancelCommand { get; private set; } = null!;
 
-    /// <summary>Gets the command that stashes the unstaged changes, keeping what's staged.</summary>
-    public ICommand GitStashUnstagedCommand { get; private set; } = null!;
-
-    /// <summary>Gets the command that brings back the most recent stash.</summary>
-    public ICommand GitPopStashCommand { get; private set; } = null!;
-
     /// <summary>Gets the command that opens the diff of every file in a section (the command parameter).</summary>
     public ICommand GitOpenAllChangesCommand { get; private set; } = null!;
 
@@ -147,13 +141,12 @@ public partial class MainWindow
         GitStageAllCommand           = new RelayCommand(async p => await StageAsync(ItemsOf(p, GitChangeGroupKind.Changes)), _ => CanRunOnRepository());
         GitUnstageAllCommand         = new RelayCommand(async _ => await UnstageAsync(ItemsOf(null, GitChangeGroupKind.Staged)), _ => CanRunOnRepository());
         GitDiscardAllCommand         = new RelayCommand(async _ => await DiscardAsync(ItemsOf(null, GitChangeGroupKind.Changes)), _ => CanRunOnRepository());
-        GitStashUnstagedCommand      = new RelayCommand(async _ => await StashUnstagedAsync(), _ => CanRunOnRepository());
-        GitPopStashCommand           = new RelayCommand(async _ => await PopStashAsync(), _ => CanRunOnRepository());
         GitOpenAllChangesCommand     = new RelayCommand(async p => await OpenAllGitDiffsAsync(ItemsOf(p, GitChangeGroupKind.Changes)), _ => HasRepository());
         GitOpenInFileExplorerCommand = new RelayCommand(_ => OpenGitFolderInFileExplorer(), _ => ViewModel.Project.IsOpen);
         GitOpenInTerminalCommand     = new RelayCommand(_ => OpenGitFolderInTerminal(), _ => ViewModel.Project.IsOpen);
         GitSettingsCommand           = new RelayCommand(_ => OpenSettingsDialog("git"));
 
+        InitializeStashCommands();
         InitializeAutoFetch();
 
         _gitMonitor = new GitStatusMonitor(TimeSpan.FromMilliseconds(300));
@@ -237,6 +230,7 @@ public partial class MainWindow
     private void SetGitRepository(GitRepository? repository)
     {
         _gitRepository = repository;
+        _gitStashFiles.Clear();
         ViewModel.IsGitRepository = repository != null;
         _gitMonitor?.Watch(repository?.Root, repository?.GitDirectory);
 
@@ -300,9 +294,11 @@ public partial class MainWindow
                 if (repository == null) break;
 
                 GitStatusSnapshot snapshot;
+                IReadOnlyList<GitStashItemData>? stashes;
                 try
                 {
-                    snapshot = await Task.Run(() => repository.GetStatusAsync());
+                    (snapshot, stashes) = await Task.Run(async () =>
+                        (await repository.GetStatusAsync(), await LoadStashesAsync(repository)));
                 }
                 catch (Exception ex) when (ex is GitCommandException or TimeoutException or IOException or Win32Exception or InvalidOperationException)
                 {
@@ -314,7 +310,10 @@ public partial class MainWindow
                 }
 
                 if (generation == _gitRepositoryGeneration)
+                {
                     ApplyGitSnapshot(snapshot);
+                    if (stashes != null) ApplyGitStashes(stashes);
+                }
             }
             while (_gitRefreshPending);
         }
@@ -382,7 +381,7 @@ public partial class MainWindow
     private void UpdateGitGroup(GitChangeGroupKind kind, List<GitChangeItem> items, ref bool truncated)
     {
         var groups = ViewModel.GitChangeGroups;
-        var group = groups.FirstOrDefault(g => g.Kind == kind);
+        var group = groups.OfType<GitChangeGroup>().FirstOrDefault(g => g.Kind == kind);
 
         if (items.Count == 0)
         {
@@ -393,7 +392,7 @@ public partial class MainWindow
         if (group == null)
         {
             group = new GitChangeGroup(kind);
-            int index = groups.Count(g => g.Kind < kind);
+            int index = groups.OfType<GitChangeGroup>().Count(g => g.Kind < kind);
             groups.Insert(index, group);
         }
 
@@ -614,47 +613,6 @@ public partial class MainWindow
             {
                 // Whatever got as far as changing on disk, show it.
                 ReloadTabsAfterWorkTreeChange(paths);
-                RefreshExplorerFolders(paths);
-            }
-        });
-    }
-
-    // Sets the unstaged changes (untracked files included) aside, leaving the staged ones to
-    // commit on their own. Tabs with unsaved edits keep them; the rest show what's now on disk.
-    private async Task StashUnstagedAsync()
-    {
-        var changed = ItemsOf(null, GitChangeGroupKind.Changes);
-        if (changed.Count == 0) return;
-
-        var paths = changed.Select(i => i.FullPath).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        await RunGitOperationAsync("Stash Unstaged Changes", async repo =>
-        {
-            try
-            {
-                await repo.StashUnstagedAsync();
-                ViewModel.SetStatus("Stashed the unstaged changes. Use Pop Latest Stash to bring them back.");
-            }
-            finally
-            {
-                RefreshExplorerFolders(paths);
-            }
-        });
-    }
-
-    private async Task PopStashAsync()
-    {
-        await RunGitOperationAsync("Pop Latest Stash", async repo =>
-        {
-            var paths = (await repo.GetLatestStashPathsAsync())
-                .Select(repo.ToFullPath)
-                .ToHashSet(StringComparer.OrdinalIgnoreCase);
-            try
-            {
-                await repo.PopStashAsync();
-                ViewModel.SetStatus("Applied and removed the latest stash.");
-            }
-            finally
-            {
                 RefreshExplorerFolders(paths);
             }
         });
@@ -1127,7 +1085,7 @@ public partial class MainWindow
     // or the section of the given kind.
     private IReadOnlyList<GitChangeItem> ItemsOf(object? parameter, GitChangeGroupKind fallback)
     {
-        var group = parameter as GitChangeGroup ?? ViewModel.GitChangeGroups.FirstOrDefault(g => g.Kind == fallback);
+        var group = parameter as GitChangeGroup ?? ViewModel.GitChangeGroups.OfType<GitChangeGroup>().FirstOrDefault(g => g.Kind == fallback);
         return group?.Items.ToList() ?? [];
     }
 
@@ -1253,9 +1211,15 @@ public partial class MainWindow
 
     private void GitChangesTree_KeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Enter && GitChangesTree.SelectedItem is GitChangeItem item)
+        if (e.Key != Key.Enter) return;
+        if (GitChangesTree.SelectedItem is GitChangeItem item)
         {
             _ = OpenGitDiffAsync(item);
+            e.Handled = true;
+        }
+        else if (GitChangesTree.SelectedItem is GitStashFileItem stashFile)
+        {
+            _ = OpenStashFileDiffAsync(stashFile);
             e.Handled = true;
         }
     }
@@ -1299,37 +1263,45 @@ public partial class MainWindow
                 ? (change.StagedStatus == GitDisplayStatus.Deleted ? null : await repository.GetFileBytesAsync(string.Empty, change.Path))
                 : (File.Exists(item.FullPath) ? await File.ReadAllBytesAsync(item.FullPath) : null);
 
-            byte[] sample = right is { Length: > 0 } ? right : left ?? [];
-            var kind = FileClassifier.Classify(item.FullPath, isFolder: false, () => sample);
-            if (kind.IsDiskImageKind() || (kind == C64UFileKind.Other && LooksBinary(sample)))
-            {
-                ViewModel.SetStatus($"{item.FileName} is a binary file, so there's no text comparison to show.", StatusType.Warning);
-                return;
-            }
-
-            var leftResolved  = ResolveDiffSide($"{item.FileName} ({leftLabel})", left, kind);
-            var rightResolved = ResolveDiffSide($"{item.FileName} ({rightLabel})", right, kind);
-            var result = FileCompareEngine.Compute(
-                leftResolved.DisplayName, leftResolved.Text, leftResolved.IsAsciiStyled, leftResolved.Warning,
-                rightResolved.DisplayName, rightResolved.Text, rightResolved.IsAsciiStyled, rightResolved.Warning,
-                ignoreWhitespace: false);
-
-            string key = $"{item.Group}|{change.Path}";
-            var tab = ViewModel.OpenTabs.FirstOrDefault(t => t.GitDiffKey == key);
-            if (tab == null)
-            {
-                tab = new EditorTab { GitDiffKey = key };
-                ViewModel.OpenTabs.Add(tab);
-            }
-
-            tab.DisplayName   = $"{item.FileName} ({leftLabel} ↔ {rightLabel})";
-            tab.CompareResult = result;
-            ActivateTab(tab);
+            ShowGitCompareTab(item.FileName, item.FullPath, left, right, leftLabel, rightLabel, $"{item.Group}|{change.Path}");
         }
         catch (Exception ex) when (ex is GitCommandException or TimeoutException or IOException or Win32Exception or UnauthorizedAccessException)
         {
             ViewModel.SetStatus($"Couldn't show the changes to {item.FileName}: {FirstLine(ex.Message)}", StatusType.Error);
         }
+    }
+
+    // Opens a compare tab between two versions of a file, or brings back the one with the same key
+    // (a file shown again replaces its earlier diff rather than opening another tab).
+    // fileName and pathForType decide how the bytes are read: as BASIC, disassembly or text.
+    private void ShowGitCompareTab(string fileName, string pathForType, byte[]? left, byte[]? right,
+        string leftLabel, string rightLabel, string key)
+    {
+        byte[] sample = right is { Length: > 0 } ? right : left ?? [];
+        var kind = FileClassifier.Classify(pathForType, isFolder: false, () => sample);
+        if (kind.IsDiskImageKind() || (kind == C64UFileKind.Other && LooksBinary(sample)))
+        {
+            ViewModel.SetStatus($"{fileName} is a binary file, so there's no text comparison to show.", StatusType.Warning);
+            return;
+        }
+
+        var leftResolved  = ResolveDiffSide($"{fileName} ({leftLabel})", left, kind);
+        var rightResolved = ResolveDiffSide($"{fileName} ({rightLabel})", right, kind);
+        var result = FileCompareEngine.Compute(
+            leftResolved.DisplayName, leftResolved.Text, leftResolved.IsAsciiStyled, leftResolved.Warning,
+            rightResolved.DisplayName, rightResolved.Text, rightResolved.IsAsciiStyled, rightResolved.Warning,
+            ignoreWhitespace: false);
+
+        var tab = ViewModel.OpenTabs.FirstOrDefault(t => t.GitDiffKey == key);
+        if (tab == null)
+        {
+            tab = new EditorTab { GitDiffKey = key };
+            ViewModel.OpenTabs.Add(tab);
+        }
+
+        tab.DisplayName   = $"{fileName} ({leftLabel} ↔ {rightLabel})";
+        tab.CompareResult = result;
+        ActivateTab(tab);
     }
 
     // One side of a diff. A side that doesn't exist (a new or deleted file) is shown empty rather

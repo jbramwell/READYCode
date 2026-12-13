@@ -289,3 +289,39 @@ public sealed class GitUnsafeRepositoryException : Exception
     /// </summary>
     public string RepositoryPath { get; }
 }
+
+/// <summary>
+/// One entry in the repository's stash list.
+/// </summary>
+/// <param name="Index">Its position, 0 being the most recent: the n in <c>stash@{n}</c>.</param>
+/// <param name="CommitId">The stash commit's full ID, which unlike the index doesn't change when other stashes are dropped.</param>
+/// <param name="Branch">The branch it was made on, or null if Git didn't record one (detached HEAD, or an autostash).</param>
+/// <param name="Message">Its message: the one given when stashing, or Git's "WIP on ..." description.</param>
+/// <param name="Created">When it was made.</param>
+public sealed record GitStash(int Index, string CommitId, string? Branch, string Message, DateTimeOffset Created)
+{
+    /// <summary>Gets the name Git's stash commands take, such as <c>stash@{0}</c>.</summary>
+    public string Reference => $"stash@{{{Index}}}";
+}
+
+/// <summary>
+/// One file a stash changes.
+/// </summary>
+/// <param name="Path">The file's path relative to the repository root, with forward slashes.</param>
+/// <param name="Status">What the stash does to it: Modified, Added, Deleted or Untracked.</param>
+public sealed record GitStashFile(string Path, GitDisplayStatus Status);
+
+/// <summary>
+/// Which changes a new stash takes.
+/// </summary>
+public enum GitStashMode
+{
+    /// <summary>Everything: staged, unstaged and untracked files.</summary>
+    All,
+
+    /// <summary>Only what's staged; unstaged and untracked changes stay.</summary>
+    Staged,
+
+    /// <summary>Unstaged and untracked changes; what's staged stays, ready to commit.</summary>
+    Unstaged,
+}

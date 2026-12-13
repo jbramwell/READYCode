@@ -1,0 +1,51 @@
+<Window x:Class="ReadyCode.Views.GitStashDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        WindowStyle="ThreeDBorderWindow"
+        Title="Stash"
+        AllowsTransparency="False"
+        Background="Transparent"
+        Width="420" SizeToContent="Height"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False">
+
+    <Border Background="{DynamicResource ThemeSettingsContentBg}"
+            BorderBrush="{DynamicResource ThemeSettingsDivider}"
+            BorderThickness="1"
+            CornerRadius="4">
+        <StackPanel Margin="16,14,16,16">
+
+            <TextBlock x:Name="PromptText"
+                       FontSize="12"
+                       Margin="0,0,0,12"
+                       TextWrapping="Wrap"
+                       Foreground="{DynamicResource ThemeSettingsLabelFg}"/>
+
+            <TextBlock Text="Message (optional)" FontSize="12" Margin="0,0,0,4" Foreground="{DynamicResource ThemeSettingsDescFg}"/>
+            <TextBox x:Name="MessageTextBox"
+                     AutomationProperties.Name="Stash message"
+                     FontSize="13"
+                     Margin="0,0,0,16"
+                     Padding="4,5,4,4"
+                     BorderThickness="0,0,0,2"
+                     BorderBrush="{DynamicResource ThemeSettingsAccent}"
+                     Background="{DynamicResource ThemeSettingsInputBg}"
+                     Foreground="{DynamicResource ThemeSettingsLabelFg}"
+                     CaretBrush="{DynamicResource ThemeSettingsAccent}"/>
+
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                <Button x:Name="StashButton"
+                        Style="{StaticResource DialogButtonStyle}"
+                        Content="Stash" Width="90"
+                        Margin="0,0,10,0" IsDefault="True"
+                        Click="Stash_Click"/>
+                <Button Style="{StaticResource DialogButtonStyle}"
+                        Content="Cancel" Width="90"
+                        IsCancel="True"/>
+            </StackPanel>
+
+        </StackPanel>
+    </Border>
+
+</Window>
