@@ -26,7 +26,7 @@ The panel follows the folder open in the Explorer:
 
 ## The status bar
 
-When a repository is open, the left end of the status bar shows the current branch. A `*` after the name means there are uncommitted changes. Click the branch name to open the Source Control panel.
+When a repository is open, the left end of the status bar shows the current branch. A `*` after the name means there are uncommitted changes. Click the branch name to switch branches (see [Branches](#branches)).
 
 Next to the branch is the **Synchronize Changes** button (two circling arrows). Click it to pull and then push, as **Git > Sync** does; for a branch that isn't on the remote yet, it publishes the branch. If the branch differs from its remote branch, the button also shows how many commits there are to pull (`↓`) and push (`↑`), for example `2↓ 1↑`. The arrows spin while a fetch, pull, push or sync is running.
 
@@ -154,6 +154,36 @@ Auto fetch never asks you to sign in or for an SSH key's passphrase. If the remo
 
 Signing in to GitHub and other HTTPS servers is handled by Git Credential Manager, which comes with Git for Windows and shows its own sign-in window the first time.
 
+## Branches
+
+### Switching branches
+
+Click the branch name in the status bar, or use **Git > Switch Branch...**. A list of branches opens at the top of the window, with local branches first and then remote branches. Type to filter it, use the arrow keys to choose, and press **Enter**. Press **Esc** or click elsewhere to close it.
+
+Choosing a remote branch, such as `origin/feature`, creates a local branch `feature` that tracks it and switches to that, unless you already have a local `feature`. Uncommitted changes come with you when you switch. If they'd be overwritten by the other branch's version of a file, Git stops and explains; commit or stash them first.
+
+The top of the list also offers **Create new branch...** and **Create new branch from...**. If you've typed a name, it's filled in for you.
+
+### Creating, renaming and deleting branches
+
+**Git > New Branch...** asks for a name and the branch to base it on (the current branch, unless you choose another), and whether to switch to it. Names can't contain spaces; READYCode explains if a name can't be used.
+
+In the panel's **...** menu, **Branch** also has:
+
+- **Rename Branch...** - renames the current branch.
+- **Delete Branch...** - deletes a local branch, after asking. If the branch has commits that aren't in any other branch, READYCode warns that they'll be lost and asks again.
+- **Delete Remote Branch...** - deletes a branch from its remote, such as GitHub, after asking. This affects everyone who uses that remote.
+
+### Merging
+
+**Git > Merge Branch...** merges another branch into the current one. If the changes don't overlap, Git makes a merge commit and you're done.
+
+If they conflict, the merge stops. The conflicting files are listed under **Merge Changes**, and the commit message box is filled in with Git's merge message. Open each file, edit it to resolve the conflict markers (`<<<<<<<`, `=======`, `>>>>>>>`), and stage it. Then commit to finish the merge. To give up instead, use **Git > Abort Merge**, which puts everything back as it was before the merge.
+
+### Manage Branches
+
+**Git > Manage Branches...** lists every local and remote branch, with buttons to **Switch To**, create a **New Branch...**, **Rename...**, **Merge into Current** and **Delete...** (or **Delete from Remote...** for a remote branch). Type in the box at the top to filter the list. Double-click a branch to switch to it.
+
 ## The Git menu
 
 | Command | What it does |
@@ -161,6 +191,7 @@ Signing in to GitHub and other HTTPS servers is handled by Git Credential Manage
 | Commit or Stash... | Opens the Source Control panel, ready to type a commit message |
 | Stash | Stash all, staged or unstaged changes; apply or pop the latest stash; drop all stashes. See [Stashing](#stashing) |
 | Fetch, Pull, Push, Sync | See [Pushing, pulling and syncing](#pushing-pulling-and-syncing) |
+| New Branch..., Switch Branch..., Merge Branch..., Abort Merge, Manage Branches... | See [Branches](#branches) |
 | Refresh | Re-reads the repository status |
 | Open in File Explorer | Opens the repository's top folder in Windows File Explorer |
 | Open in Terminal | Opens Windows Terminal (or Command Prompt) in the repository's top folder |

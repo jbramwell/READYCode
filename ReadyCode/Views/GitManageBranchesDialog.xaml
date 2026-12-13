@@ -1,0 +1,157 @@
+<Window x:Class="ReadyCode.Views.GitManageBranchesDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        WindowStyle="ThreeDBorderWindow"
+        Title="Manage Branches"
+        AllowsTransparency="False"
+        Background="Transparent"
+        Width="680" Height="460"
+        MinWidth="520" MinHeight="320"
+        ResizeMode="CanResizeWithGrip"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False">
+
+    <Window.Resources>
+        <Style x:Key="SideButton" TargetType="Button" BasedOn="{StaticResource DialogButtonStyle}">
+            <Setter Property="Margin" Value="0,0,0,8"/>
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+        </Style>
+    </Window.Resources>
+
+    <Border Background="{DynamicResource ThemeSettingsContentBg}"
+            BorderBrush="{DynamicResource ThemeSettingsDivider}"
+            BorderThickness="1">
+        <Grid Margin="14">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="160"/>
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <Grid Margin="0,0,0,8">
+                <TextBox x:Name="FilterBox"
+                         AutomationProperties.Name="Filter branches"
+                         FontSize="12"
+                         Padding="6,4"
+                         BorderThickness="1"
+                         BorderBrush="{DynamicResource ThemeSettingsInputBorder}"
+                         Background="{DynamicResource ThemeSettingsInputBg}"
+                         Foreground="{DynamicResource ThemeSettingsLabelFg}"
+                         CaretBrush="{DynamicResource ThemeSettingsAccent}"
+                         TextChanged="FilterBox_TextChanged"/>
+                <TextBlock x:Name="FilterPlaceholder"
+                           Text="Filter branches"
+                           IsHitTestVisible="False"
+                           FontSize="12"
+                           Margin="9,5,0,0"
+                           Foreground="{DynamicResource ThemeSettingsDescFg}"/>
+            </Grid>
+
+            <ListBox x:Name="BranchList"
+                     Grid.Row="1"
+                     BorderThickness="1"
+                     BorderBrush="{DynamicResource ThemeSettingsDivider}"
+                     Background="{DynamicResource ThemeSettingsInputBg}"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     AutomationProperties.Name="Branches"
+                     SelectionChanged="BranchList_SelectionChanged"
+                     MouseDoubleClick="BranchList_MouseDoubleClick">
+                <ListBox.GroupStyle>
+                    <GroupStyle>
+                        <GroupStyle.HeaderTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding Name}"
+                                           FontSize="11"
+                                           FontWeight="SemiBold"
+                                           Margin="6,8,0,2"
+                                           Foreground="{DynamicResource ThemeSettingsDescFg}"/>
+                            </DataTemplate>
+                        </GroupStyle.HeaderTemplate>
+                    </GroupStyle>
+                </ListBox.GroupStyle>
+                <ListBox.ItemContainerStyle>
+                    <Style TargetType="ListBoxItem">
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ListBoxItem">
+                                    <Border x:Name="Bg" Background="Transparent" Padding="8,4">
+                                        <ContentPresenter/>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Bg" Property="Background" Value="{DynamicResource ThemeSettingsTreeHoverBg}"/>
+                                        </Trigger>
+                                        <Trigger Property="IsSelected" Value="True">
+                                            <Setter TargetName="Bg" Property="Background" Value="{DynamicResource ThemeSettingsTreeSelectedBg}"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </ListBox.ItemContainerStyle>
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="20"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{Binding Icon}"
+                                       FontFamily="Segoe MDL2 Assets"
+                                       FontSize="11"
+                                       VerticalAlignment="Center"
+                                       Foreground="{DynamicResource ThemeSettingsLabelFg}"/>
+                            <TextBlock x:Name="Name"
+                                       Grid.Column="1"
+                                       Text="{Binding Branch.Name}"
+                                       FontSize="12"
+                                       VerticalAlignment="Center"
+                                       Foreground="{DynamicResource ThemeSettingsLabelFg}"/>
+                            <TextBlock Grid.Column="2"
+                                       Text="{Binding Detail}"
+                                       FontSize="11"
+                                       Margin="10,0,0,0"
+                                       VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis"
+                                       Foreground="{DynamicResource ThemeSettingsDescFg}"/>
+                        </Grid>
+                        <DataTemplate.Triggers>
+                            <DataTrigger Binding="{Binding Branch.IsCurrent}" Value="True">
+                                <Setter TargetName="Name" Property="FontWeight" Value="SemiBold"/>
+                            </DataTrigger>
+                        </DataTemplate.Triggers>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+
+            <StackPanel Grid.Column="1" Grid.Row="1" Margin="12,0,0,0">
+                <Button x:Name="SwitchButton" Style="{StaticResource SideButton}" Content="_Switch To" Click="Switch_Click"/>
+                <Button x:Name="NewButton" Style="{StaticResource SideButton}" Content="_New Branch..." Click="New_Click"/>
+                <Button x:Name="RenameButton" Style="{StaticResource SideButton}" Content="_Rename..." Click="Rename_Click"/>
+                <Button x:Name="MergeButton" Style="{StaticResource SideButton}" Content="_Merge into Current" Click="Merge_Click"/>
+                <Button x:Name="DeleteButton" Style="{StaticResource SideButton}" Content="_Delete..." Click="Delete_Click"/>
+            </StackPanel>
+
+            <TextBlock x:Name="InfoText"
+                       Grid.Row="2"
+                       FontSize="11"
+                       Margin="0,8,0,0"
+                       TextWrapping="Wrap"
+                       Foreground="{DynamicResource ThemeSettingsDescFg}"/>
+
+            <Button Grid.Column="1" Grid.Row="2"
+                    Style="{StaticResource DialogButtonStyle}"
+                    Content="Close"
+                    Margin="12,8,0,0"
+                    IsCancel="True"
+                    Click="Close_Click"/>
+        </Grid>
+    </Border>
+
+</Window>

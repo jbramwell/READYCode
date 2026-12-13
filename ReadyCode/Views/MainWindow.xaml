@@ -2465,6 +2465,22 @@
                     </MenuItem.Icon>
                 </MenuItem>
                 <Separator/>
+                <MenuItem Header="_New Branch..."
+                        Command="{Binding GitNewBranchCommand}">
+                    <MenuItem.Icon>
+                        <Path Data="{StaticResource GitBranchGeometry}"
+                                Style="{StaticResource GitMenuIconPath}"/>
+                    </MenuItem.Icon>
+                </MenuItem>
+                <MenuItem Header="S_witch Branch..."
+                        Command="{Binding GitSwitchBranchCommand}"/>
+                <MenuItem Header="_Merge Branch..."
+                        Command="{Binding GitMergeBranchCommand}"/>
+                <MenuItem Header="Ab_ort Merge"
+                        Command="{Binding GitAbortMergeCommand}"/>
+                <MenuItem Header="Manage _Branches..."
+                        Command="{Binding GitManageBranchesCommand}"/>
+                <Separator/>
                 <MenuItem Header="_Refresh"
                         Command="{Binding GitRefreshCommand}">
                     <MenuItem.Icon>
@@ -2718,7 +2734,7 @@
                 <Button x:Name="GitBranchStatusButton"
                         Style="{StaticResource StatusBarClickableButton}"
                         Click="GitBranchStatus_Click"
-                        ToolTip="Source Control (Ctrl+Shift+G)"
+                        ToolTip="Switch Branch..."
                         AutomationProperties.Name="Git branch">
                     <StackPanel Orientation="Horizontal">
                         <Path Data="{StaticResource GitBranchGeometry}"
@@ -4808,6 +4824,27 @@
                                                 <MenuItem Header="_Fetch"
                                                         Command="{Binding GitFetchCommand}"/>
                                                 <Separator/>
+                                                    <MenuItem Header="_Branch">
+                                                        <MenuItem Header="S_witch Branch..."
+                                                                Command="{Binding GitSwitchBranchCommand}"/>
+                                                        <MenuItem Header="_New Branch..."
+                                                                Command="{Binding GitNewBranchCommand}"/>
+                                                        <MenuItem Header="_Rename Branch..."
+                                                                Command="{Binding GitRenameBranchCommand}"/>
+                                                        <Separator/>
+                                                        <MenuItem Header="_Merge Branch..."
+                                                                Command="{Binding GitMergeBranchCommand}"/>
+                                                        <MenuItem Header="Ab_ort Merge"
+                                                                Command="{Binding GitAbortMergeCommand}"/>
+                                                        <Separator/>
+                                                        <MenuItem Header="_Delete Branch..."
+                                                                Command="{Binding GitDeleteBranchCommand}"/>
+                                                        <MenuItem Header="Delete Remote Br_anch..."
+                                                                Command="{Binding GitDeleteRemoteBranchCommand}"/>
+                                                        <Separator/>
+                                                        <MenuItem Header="Manage _Branches..."
+                                                                Command="{Binding GitManageBranchesCommand}"/>
+                                                    </MenuItem>
                                                 <MenuItem Header="St_ash">
                                                     <MenuItem Header="Stash _All Changes..."
                                                             Command="{Binding GitStashAllCommand}"/>

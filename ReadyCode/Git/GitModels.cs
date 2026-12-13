@@ -325,3 +325,57 @@ public enum GitStashMode
     /// <summary>Unstaged and untracked changes; what's staged stays, ready to commit.</summary>
     Unstaged,
 }
+
+/// <summary>
+/// A local or remote-tracking branch, from <see cref="GitRepository.GetBranchesAsync"/>.
+/// </summary>
+/// <param name="Name">The short name: <c>main</c> for a local branch, <c>origin/main</c> for a remote one.</param>
+/// <param name="IsRemote">Whether it's a remote-tracking branch.</param>
+/// <param name="CommitId">The abbreviated ID of the commit it points to.</param>
+/// <param name="Subject">That commit's subject line.</param>
+/// <param name="Committed">When that commit was made.</param>
+/// <param name="Upstream">For a local branch, the remote branch it tracks, such as <c>origin/main</c>; otherwise null.</param>
+/// <param name="IsCurrent">Whether it's the branch HEAD is on.</param>
+public sealed record GitBranch(string Name, bool IsRemote, string CommitId, string Subject, DateTimeOffset Committed,
+    string? Upstream, bool IsCurrent)
+{
+    /// <summary>
+    /// Gets the local name a remote branch is checked out as - <c>feature/x</c> for
+    /// <c>origin/feature/x</c> - or the name itself for a local branch.
+    /// </summary>
+    public string LocalName
+    {
+        get
+        {
+            if (!IsRemote) return Name;
+            int slash = Name.IndexOf('/');
+            return slash < 0 ? Name : Name[(slash + 1)..];
+        }
+    }
+
+    /// <summary>Gets the remote's name for a remote branch, such as <c>origin</c>; otherwise null.</summary>
+    public string? RemoteName
+    {
+        get
+        {
+            if (!IsRemote) return null;
+            int slash = Name.IndexOf('/');
+            return slash < 0 ? null : Name[..slash];
+        }
+    }
+}
+
+/// <summary>
+/// How <see cref="GitRepository.MergeBranchAsync"/> ended.
+/// </summary>
+public enum GitMergeOutcome
+{
+    /// <summary>The branch was merged in: fast-forwarded, or with a merge commit.</summary>
+    Merged,
+
+    /// <summary>The current branch already had everything in the other branch; nothing changed.</summary>
+    AlreadyUpToDate,
+
+    /// <summary>The merge stopped with conflicts to resolve.</summary>
+    Conflicts,
+}

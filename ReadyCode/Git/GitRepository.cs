@@ -197,6 +197,229 @@ public sealed class GitRepository
         RunWithPathsAsync("restore", ["restore", "--worktree"], paths, cancellationToken);
 
     /// <summary>
+    /// Gets the local and remote-tracking branches: local ones first, each group by name.
+    /// Remotes' <c>HEAD</c> pointers (<c>origin/HEAD</c>) aren't included.
+    /// </summary>
+    /// <param name="cancellationToken">Stops the command when cancelled.</param>
+    /// <exception cref="GitCommandException">Git couldn't list the branches.</exception>
+    public async Task<IReadOnlyList<GitBranch>> GetBranchesAsync(CancellationToken cancellationToken = default)
+    {
+        var result = await Runner.RunAsync(Root,
+            ["for-each-ref", "--sort=refname",
+             "--format=%(refname)%1f%(refname:short)%1f%(objectname:short)%1f%(committerdate:unix)%1f%(upstream:short)%1f%(HEAD)%1f%(contents:subject)",
+             "refs/heads", "refs/remotes"],
+            cancellationToken: cancellationToken);
+        ThrowIfFailed("branch", result);
+        return ParseBranchList(result.StdOut);
+    }
+
+    /// <summary>
+    /// Parses the <c>git for-each-ref</c> output <see cref="GetBranchesAsync"/> asks for.
+    /// </summary>
+    /// <param name="output">Git's output.</param>
+    public static IReadOnlyList<GitBranch> ParseBranchList(string output)
+    {
+        var local = new List<GitBranch>();
+        var remote = new List<GitBranch>();
+        foreach (string line in output.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            string[] f = line.TrimEnd('\r').Split('\x1f', 7);
+            if (f.Length < 7) continue;
+
+            bool isRemote = f[0].StartsWith("refs/remotes/", StringComparison.Ordinal);
+            if (isRemote && f[0].EndsWith("/HEAD", StringComparison.Ordinal)) continue;
+            // A remote named like a branch makes Git qualify the short name; strip back to what
+            // the ref itself says.
+            string name = f[0][(isRemote ? "refs/remotes/".Length : "refs/heads/".Length)..];
+
+            var committed = long.TryParse(f[3], out long seconds) ? DateTimeOffset.FromUnixTimeSeconds(seconds) : DateTimeOffset.MinValue;
+            var branch = new GitBranch(name, isRemote, f[2], f[6], committed,
+                f[4].Length > 0 ? f[4] : null, IsCurrent: f[5] == "*");
+            (isRemote ? remote : local).Add(branch);
+        }
+        return [.. local, .. remote];
+    }
+
+    /// <summary>
+    /// Checks whether a name can be used for a new branch.
+    /// </summary>
+    /// <param name="name">The proposed name.</param>
+    /// <param name="cancellationToken">Stops the command when cancelled.</param>
+    /// <returns>Null if it's fine, otherwise why not.</returns>
+    public async Task<string?> ValidateBranchNameAsync(string name, CancellationToken cancellationToken = default)
+    {
+        name = name.Trim();
+        if (name.Length == 0) return "Enter a name for the branch.";
+        if (name.Any(char.IsWhiteSpace)) return "Branch names can't contain spaces. Try a hyphen instead, such as \"new-title-screen\".";
+
+        var check = await Runner.RunAsync(Root, ["check-ref-format", "--branch", name], cancellationToken: cancellationToken);
+        if (!check.Success)
+            return $"\"{name}\" isn't a valid branch name. Names can't start with \"-\" or contain \"..\", \"~\", \"^\", \":\", \"?\", \"*\", \"[\" or \"\\\".";
+
+        var exists = await Runner.RunAsync(Root, ["show-ref", "--verify", "--quiet", $"refs/heads/{name}"], cancellationToken: cancellationToken);
+        return exists.Success ? $"A branch named \"{name}\" already exists." : null;
+    }
+
+    /// <summary>
+    /// Switches to a branch. A remote branch with no local branch of the same name yet gets one,
+    /// set to track it - as checking out <c>origin/feature</c> does in VS Code.
+    /// </summary>
+    /// <param name="branch">The branch, from <see cref="GetBranchesAsync"/>.</param>
+    /// <param name="cancellationToken">Stops the command when cancelled.</param>
+    /// <returns>The local branch now checked out.</returns>
+    /// <exception cref="GitCommandException">
+    /// Uncommitted changes would be overwritten, or (for a remote branch) a local branch of that
+    /// name already exists and tracks something else.
+    /// </exception>
+    public async Task<string> SwitchBranchAsync(GitBranch branch, CancellationToken cancellationToken = default)
+    {
+        List<string> args = ["switch", "--quiet"];
+        string target = branch.LocalName;
+        if (branch.IsRemote)
+        {
+            var exists = await Runner.RunAsync(Root, ["show-ref", "--verify", "--quiet", $"refs/heads/{target}"], cancellationToken: cancellationToken);
+            if (exists.Success) args.Add(target);
+            else args.AddRange(["--create", target, "--track", branch.Name]);
+        }
+        else
+        {
+            args.Add(target);
+        }
+
+        ThrowIfFailed("switch", await Runner.RunAsync(Root, args, cancellationToken: cancellationToken));
+        return target;
+    }
+
+    /// <summary>
+    /// Creates a branch.
+    /// </summary>
+    /// <param name="name">The new branch's name (see <see cref="ValidateBranchNameAsync"/>).</param>
+    /// <param name="startPoint">The branch or commit it starts from, or null for the current commit.</param>
+    /// <param name="switchTo">Whether to switch to it. Uncommitted changes come along.</param>
+    /// <param name="cancellationToken">Stops the command when cancelled.</param>
+    /// <exception cref="GitCommandException">The name is taken or invalid, or there's no commit to start from.</exception>
+    public async Task CreateBranchAsync(string name, string? startPoint, bool switchTo, CancellationToken cancellationToken = default)
+    {
+        // --no-track: a branch made from origin/main is new work, not a copy of main - publishing
+        // it later sets its own upstream.
+        List<string> args = switchTo ? ["switch", "--quiet", "--no-track", "--create", name.Trim()] : ["branch", "--no-track", name.Trim()];
+        if (!string.IsNullOrEmpty(startPoint)) args.Add(startPoint);
+        ThrowIfFailed(switchTo ? "switch" : "branch", await Runner.RunAsync(Root, args, cancellationToken: cancellationToken));
+    }
+
+    /// <summary>
+    /// Renames a local branch. If it's the current branch, HEAD follows it.
+    /// </summary>
+    /// <param name="oldName">The branch's current name.</param>
+    /// <param name="newName">Its new name (see <see cref="ValidateBranchNameAsync"/>).</param>
+    /// <param name="cancellationToken">Stops the command when cancelled.</param>
+    /// <exception cref="GitCommandException">The new name is taken or invalid.</exception>
+    public async Task RenameBranchAsync(string oldName, string newName, CancellationToken cancellationToken = default) =>
+        ThrowIfFailed("branch", await Runner.RunAsync(Root, ["branch", "--move", oldName, newName.Trim()], cancellationToken: cancellationToken));
+
+    /// <summary>
+    /// Deletes a local branch.
+    /// </summary>
+    /// <param name="name">The branch.</param>
+    /// <param name="force">
+    /// Whether to delete it even if its commits aren't merged anywhere - they're then only
+    /// reachable through Git's reflog.
+    /// </param>
+    /// <param name="cancellationToken">Stops the command when cancelled.</param>
+    /// <exception cref="GitCommandException">
+    /// It's the current branch, or (without <paramref name="force"/>) it isn't fully merged - see
+    /// <see cref="IsNotFullyMerged"/>.
+    /// </exception>
+    public async Task DeleteBranchAsync(string name, bool force, CancellationToken cancellationToken = default) =>
+        ThrowIfFailed("branch", await Runner.RunAsync(Root, ["branch", force ? "-D" : "-d", name], cancellationToken: cancellationToken));
+
+    /// <summary>
+    /// Gets whether a failed <see cref="DeleteBranchAsync"/> failed only because the branch has
+    /// commits that aren't merged, so deleting it with force would work.
+    /// </summary>
+    /// <param name="ex">The failure.</param>
+    public static bool IsNotFullyMerged(GitCommandException ex) =>
+        ex.Message.Contains("not fully merged", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Deletes a branch from its remote, such as GitHub. Other clones keep their copies.
+    /// </summary>
+    /// <param name="branch">A remote branch, such as <c>origin/feature</c>.</param>
+    /// <param name="cancellationToken">Stops the command when cancelled.</param>
+    /// <exception cref="GitCommandException">Git couldn't reach the remote, or was refused.</exception>
+    public async Task DeleteRemoteBranchAsync(GitBranch branch, CancellationToken cancellationToken = default)
+    {
+        if (!branch.IsRemote || branch.RemoteName is not { } remote)
+            throw new GitCommandException("push", 0, $"\"{branch.Name}\" isn't a remote branch.");
+        ThrowIfFailed("push", await Runner.RunAsync(Root, ["push", "--quiet", remote, "--delete", branch.LocalName],
+            timeout: NetworkTimeout, cancellationToken: cancellationToken));
+    }
+
+    /// <summary>
+    /// Merges a branch into the current one. A merge commit takes Git's default message.
+    /// </summary>
+    /// <param name="branch">The branch to merge in, local or remote.</param>
+    /// <param name="cancellationToken">Stops the command when cancelled.</param>
+    /// <returns>
+    /// Whether it merged, had nothing to merge, or stopped with conflicts to resolve (they're
+    /// listed under Merge Changes; finish with a commit, or <see cref="AbortMergeAsync"/>).
+    /// </returns>
+    /// <exception cref="GitCommandException">
+    /// Uncommitted changes would be overwritten, or the branches share no history.
+    /// </exception>
+    public async Task<GitMergeOutcome> MergeBranchAsync(string branch, CancellationToken cancellationToken = default)
+    {
+        string? before = await GetHeadCommitAsync(cancellationToken);
+        var result = await Runner.RunAsync(Root, ["merge", "--no-edit", branch], cancellationToken: cancellationToken);
+        if (!result.Success && IsMergeInProgress)
+            return GitMergeOutcome.Conflicts;
+        ThrowIfFailed("merge", result);
+
+        // A merge that did anything moved HEAD (fast-forward or merge commit). Comparing commits
+        // rather than reading "Already up to date." works whatever language Git speaks.
+        return await GetHeadCommitAsync(cancellationToken) == before ? GitMergeOutcome.AlreadyUpToDate : GitMergeOutcome.Merged;
+    }
+
+    private async Task<string?> GetHeadCommitAsync(CancellationToken cancellationToken)
+    {
+        var result = await Runner.RunAsync(Root, ["rev-parse", "--quiet", "--verify", "HEAD"], cancellationToken: cancellationToken);
+        return result.Success ? result.StdOut.Trim() : null;
+    }
+
+    /// <summary>
+    /// Gets whether a merge has stopped with conflicts and is waiting to be committed or aborted.
+    /// </summary>
+    public bool IsMergeInProgress => File.Exists(Path.Combine(GitDirectory, "MERGE_HEAD"));
+
+    /// <summary>
+    /// Gets the message Git prepared for the merge commit in progress, or null if there's none.
+    /// </summary>
+    public string? GetMergeMessage()
+    {
+        string path = Path.Combine(GitDirectory, "MERGE_MSG");
+        try
+        {
+            if (!IsMergeInProgress || !File.Exists(path)) return null;
+            // Lines starting with # are Git's instructions, which commit --cleanup would keep.
+            var lines = File.ReadAllLines(path).Where(l => !l.StartsWith('#'));
+            string message = string.Join("\n", lines).Trim();
+            return message.Length > 0 ? message : null;
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Abandons the merge in progress and puts the files back as they were before it.
+    /// </summary>
+    /// <param name="cancellationToken">Stops the command when cancelled.</param>
+    /// <exception cref="GitCommandException">There's no merge in progress.</exception>
+    public async Task AbortMergeAsync(CancellationToken cancellationToken = default) =>
+        ThrowIfFailed("merge", await Runner.RunAsync(Root, ["merge", "--abort"], cancellationToken: cancellationToken));
+
+    /// <summary>
     /// Sets changes aside in a new stash, which becomes the latest (<c>stash@{0}</c>).
     /// </summary>
     /// <param name="mode">Which changes to stash. Untracked files go with All and Unstaged.</param>

@@ -147,6 +147,7 @@ public partial class MainWindow
         GitSettingsCommand           = new RelayCommand(_ => OpenSettingsDialog("git"));
 
         InitializeStashCommands();
+        InitializeBranchCommands();
         InitializeAutoFetch();
 
         _gitMonitor = new GitStatusMonitor(TimeSpan.FromMilliseconds(300));
@@ -330,6 +331,7 @@ public partial class MainWindow
         {
             ViewModel.GitChangeGroups.Clear();
             _gitBranchHead = null;
+            _gitMergeInProgress = false;
             ViewModel.GitBranchText = string.Empty;
             ViewModel.GitSyncText   = string.Empty;
             GitStatusSyncButton.Visibility = Visibility.Collapsed;
@@ -362,6 +364,7 @@ public partial class MainWindow
         int changedFiles = snapshot.Changes.Count(c => !c.IsIgnored);
         ViewModel.GitChangeCount = changedFiles;
         _gitBranchHead = snapshot.Branch.Head;
+        UpdateMergeState(repository);
         ViewModel.GitBranchText  = snapshot.Branch.DisplayName + (changedFiles > 0 ? "*" : string.Empty);
         ViewModel.GitSyncText    = snapshot.Branch.Upstream != null && (snapshot.Branch.Ahead > 0 || snapshot.Branch.Behind > 0)
             ? $"{snapshot.Branch.Behind}↓ {snapshot.Branch.Ahead}↑"
@@ -475,7 +478,8 @@ public partial class MainWindow
         if (SourceControlToggle.IsChecked == true) RequestGitRefresh();
     }
 
-    private void GitBranchStatus_Click(object sender, RoutedEventArgs e) => OpenSourceControl();
+    // As in VS Code, the branch name opens the branch picker; the panel has its own button.
+    private async void GitBranchStatus_Click(object sender, RoutedEventArgs e) => await SwitchBranchWithPickerAsync();
 
     private void GitOpenFolder_Click(object sender, RoutedEventArgs e) => OpenFolderDialog();
 
