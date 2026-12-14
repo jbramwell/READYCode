@@ -19,11 +19,62 @@ It flows into the app, both MSIs, and the MSIX package. Don't edit the `Version`
       green on both x64 and ARM64 (GitHub → Actions).
 - [ ] Decide on any open Dependabot PRs. A FluentFTP major update needs testing against a real
       C64 Ultimate before merging.
-- [ ] Run the UI smoke tests (about 45 seconds, hands off the keyboard):
+- [ ] Run the UI smoke tests (about two minutes, hands off the keyboard):
       `.\ReadyCode.UITests\run-ui-tests.ps1`
 - [ ] Manually check what no automated test covers, on a real device and in VICE:
       Load/Run on the C64 Ultimate and VICE, the C64U FTP explorer, mounting disk images, and the
       debugger.
+- [ ] If the release changes Git support, work through [Source Control checks](#source-control-checks)
+      below.
+
+### Source Control checks
+
+The automated tests use local repositories only. These checks cover the parts that need a real
+server, another machine or another way of installing. Use a private, empty test repository on
+GitHub, not one that matters.
+
+- [ ] **HTTPS push through Git Credential Manager.** First remove any saved GitHub sign-in:
+      in Control Panel > Credential Manager > Windows Credentials, remove `git:https://github.com`.
+      Then:
+      - [ ] Clone the test repository over HTTPS with **Git > Clone Repository...**
+      - [ ] Commit a change and **Push**. Git Credential Manager's sign-in window appears, the
+            push succeeds, and the status bar's ↑ count clears.
+      - [ ] Push again. There's no sign-in window this time.
+- [ ] **SSH.** In **Git > Manage Remotes...**, change the remote's URL to the SSH one
+      (`git@github.com:owner/repo.git`).
+      - [ ] With the key loaded in the OpenSSH Authentication Agent service, **Fetch**, **Pull**
+            and **Push** all work.
+      - [ ] Stop the agent and **Push** again, with a key that has a passphrase. READYCode stays
+            responsive, **Cancel** in the status bar stops the push, and the status bar says what
+            happened.
+- [ ] **Large repository.** Clone a repository with tens of thousands of files, such as a large
+      open-source project.
+      - [ ] Opening the folder, the Source Control panel, the Explorer and typing in the editor
+            all stay responsive. The panel updates after you save a file.
+      - [ ] The Graph scrolls smoothly and loads more commits as you go.
+      - [ ] Create more than 5,000 new files, for example with
+            `1..6000 | % { New-Item -ItemType File "scratch\f$_.txt" -Force }`. **Changes** lists
+            only the first 5,000 and the app stays usable. Delete the files afterwards.
+- [ ] **Themes.** In each of the C64, Dark and Light themes, check that these are readable and
+      look right:
+      - [ ] the Source Control panel: status letters and colors, the hover buttons, and the commit
+            box's placeholder text
+      - [ ] the Graph: lane colors (they don't change with the theme) and branch badges
+      - [ ] the Explorer's change colors and the editor's change markers in the gutter
+      - [ ] a diff tab
+      - [ ] the branch picker and the Manage Remotes and Clone dialogs
+- [ ] **ARM64.** On an ARM64 PC with the ARM64 MSI and ARM64 Git for Windows installed: READYCode
+      finds Git, the panel shows your changes, and commit, pull and push work.
+- [ ] **MSIX.** With the Store package (or the `.msixupload` sideloaded):
+      - [ ] READYCode finds Git, and commit, pull and push work.
+      - [ ] **Git > Open in Terminal** opens a terminal in the repository.
+      - [ ] Discarding a new file moves it to the Recycle Bin.
+- [ ] **Git not installed.** On a PC or VM without Git (setting a Git path that doesn't exist in
+      Preferences only tests the setting, not detection):
+      - [ ] The Source Control panel explains that Git wasn't found and offers to download it and
+            to open Preferences.
+      - [ ] The Git menu's commands are disabled, and the status bar shows no branch.
+      - [ ] Nothing is written to the error log.
 
 ## 2. Set the version and release notes
 
