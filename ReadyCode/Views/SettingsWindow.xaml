@@ -1147,9 +1147,19 @@
                                                  IsReadOnlyCaretVisible="False"
                                                  VerticalContentAlignment="Center"
                                                  AutomationProperties.Name="New shortcut: press the keys"
-                                                 ToolTip="Click here and press the new shortcut"
-                                                 Text="{Binding CapturedText, Mode=OneWay}"
-                                                 PreviewKeyDown="ShortcutCapture_PreviewKeyDown"/>
+                                                 ToolTip="Shows the command's current shortcut. Click here and press the new one"
+                                                 Text="{Binding CaptureBoxText, Mode=OneWay}"
+                                                 PreviewKeyDown="ShortcutCapture_PreviewKeyDown">
+                                            <TextBox.Style>
+                                                <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsShowingCurrentShortcut}" Value="True">
+                                                            <Setter Property="Foreground" Value="{DynamicResource ThemeSettingsDescFg}"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBox.Style>
+                                        </TextBox>
                                         <Button x:Name="AssignShortcutButton"
                                                 Grid.Column="1"
                                                 Margin="8,0,0,0"

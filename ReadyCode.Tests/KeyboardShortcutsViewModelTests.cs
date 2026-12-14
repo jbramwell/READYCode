@@ -58,6 +58,50 @@ public class KeyboardShortcutsViewModelTests
     }
 
     [Fact]
+    public void CaptureBox_ShowsSelectedCommandsCurrentShortcut_UntilKeysArePressed()
+    {
+        var vm = ViewModel();
+        vm.SelectedRow = vm.Rows.Single(r => r.Id == "File.NewProgram");
+
+        Assert.Equal("Ctrl+N", vm.CaptureBoxText);
+        Assert.True(vm.IsShowingCurrentShortcut);
+        Assert.False(vm.HasCapturedShortcut);
+
+        vm.CaptureKey(Chord(Key.J, ModifierKeys.Control | ModifierKeys.Alt), _t0);
+
+        Assert.Equal("Ctrl+Alt+J", vm.CaptureBoxText);
+        Assert.False(vm.IsShowingCurrentShortcut);
+    }
+
+    [Fact]
+    public void CaptureBox_IsEmpty_ForACommandWithNoShortcut()
+    {
+        var vm = ViewModel();
+        vm.SelectedRow = vm.Rows.Single(r => r.Id == "Git.Fetch");
+
+        Assert.Equal("", vm.CaptureBoxText);
+        Assert.False(vm.IsShowingCurrentShortcut);
+    }
+
+    [Fact]
+    public void CaptureBox_ShowsTheNewShortcut_AfterAssigning()
+    {
+        var vm = ViewModel();
+        vm.CreateProfile("Mine");
+        vm.SelectedRow = vm.Rows.Single(r => r.Id == "File.NewProgram");
+        vm.CaptureKey(Chord(Key.J, ModifierKeys.Control | ModifierKeys.Alt), _t0);
+
+        vm.AssignCaptured();
+
+        Assert.Equal("Ctrl+Alt+J", vm.CaptureBoxText);
+        Assert.True(vm.IsShowingCurrentShortcut);
+
+        vm.RemoveSelected();
+
+        Assert.Equal("", vm.CaptureBoxText);
+    }
+
+    [Fact]
     public void AssignCaptured_ChangesTheRow_AndApplyToSavesTheProfile()
     {
         var settings = new AppSettings();

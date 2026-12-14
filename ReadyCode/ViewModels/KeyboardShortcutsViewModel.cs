@@ -99,6 +99,7 @@ public sealed class KeyboardShortcutsViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(SelectedTitle));
             OnPropertyChanged(nameof(HasSelection));
             ClearCapture();
+            OnCaptureBoxChanged();
             SetMessage("");
         }
     }
@@ -113,7 +114,14 @@ public sealed class KeyboardShortcutsViewModel : INotifyPropertyChanged
     public KeySequence? CapturedShortcut
     {
         get => _capturedShortcut;
-        private set { _capturedShortcut = value; OnPropertyChanged(); OnPropertyChanged(nameof(CapturedText)); OnPropertyChanged(nameof(HasCapturedShortcut)); }
+        private set
+        {
+            _capturedShortcut = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(CapturedText));
+            OnPropertyChanged(nameof(HasCapturedShortcut));
+            OnCaptureBoxChanged();
+        }
     }
 
     /// <summary>Gets the keys pressed in the capture box, as text.</summary>
@@ -121,6 +129,18 @@ public sealed class KeyboardShortcutsViewModel : INotifyPropertyChanged
 
     /// <summary>Gets whether keys have been pressed in the capture box.</summary>
     public bool HasCapturedShortcut => _capturedShortcut != null;
+
+    /// <summary>
+    /// Gets the text in the capture box: the keys pressed in it or, until some are, the selected
+    /// command's current shortcut (see <see cref="IsShowingCurrentShortcut"/>).
+    /// </summary>
+    public string CaptureBoxText => _capturedShortcut?.ToString() ?? _selectedRow?.ShortcutText ?? "";
+
+    /// <summary>
+    /// Gets whether the capture box shows the selected command's current shortcut rather than
+    /// keys pressed in it, so it can be shown dimmed.
+    /// </summary>
+    public bool IsShowingCurrentShortcut => _capturedShortcut == null && CaptureBoxText.Length > 0;
 
     /// <summary>Gets the result of the last change, or why it couldn't be made.</summary>
     public string Message => _message;
@@ -284,6 +304,13 @@ public sealed class KeyboardShortcutsViewModel : INotifyPropertyChanged
         foreach (var row in Rows)
             row.Update(string.Join(", ", map.Get(row.Id)), _editor.IsChanged(row.Id));
         RowsView.Refresh();
+        OnCaptureBoxChanged();
+    }
+
+    private void OnCaptureBoxChanged()
+    {
+        OnPropertyChanged(nameof(CaptureBoxText));
+        OnPropertyChanged(nameof(IsShowingCurrentShortcut));
     }
 
     private void RefreshProfiles()

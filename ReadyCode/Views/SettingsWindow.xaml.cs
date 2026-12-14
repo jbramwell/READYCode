@@ -129,9 +129,10 @@ public partial class SettingsWindow : Window
         if (!PanelKeyboardShortcuts.IsVisible)
             return;
 
+        // The page is stretched to fill the window when it's shorter, so use the height it asks
+        // for (which includes its margin) rather than the height it's given.
         PanelKeyboardShortcuts.UpdateLayout();
-        Thickness margin = PanelKeyboardShortcuts.Margin;
-        double pageHeight = PanelKeyboardShortcuts.ActualHeight + margin.Top + margin.Bottom;
+        double pageHeight = PanelKeyboardShortcuts.DesiredSize.Height;
         double spare = SettingsPanelScroller.ViewportHeight - pageHeight;
         double height = Math.Max(MinShortcutListHeight, Math.Floor(ShortcutList.ActualHeight + spare));
         if (Math.Abs(height - ShortcutList.Height) >= 1)
