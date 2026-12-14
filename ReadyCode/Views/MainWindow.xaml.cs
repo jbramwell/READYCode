@@ -101,7 +101,6 @@ public partial class MainWindow : Window
     // Tab management state
     private bool _tabSwitching;
     private bool _activatingTab;
-    private bool _ctrlKChordPending;
 
     // Set once OnClosing has already run its unsaved-tab prompts and any active debug session's
     // async cleanup has finished - see OnClosing for why closing sometimes has to cancel itself,
@@ -113,7 +112,7 @@ public partial class MainWindow : Window
     private const int _maxClosedTabHistory = 20;
     private readonly List<ClosedTabSnapshot> _closedTabHistory = new();
 
-    // Chord shortcut state (Ctrl+K → Ctrl+C / Ctrl+K → Ctrl+U / Ctrl+K → Ctrl+F)
+    // Ctrl+K chord state; see Window_PreviewKeyDown
     private bool _chordCtrlKActive;
 
     // Keyword completion

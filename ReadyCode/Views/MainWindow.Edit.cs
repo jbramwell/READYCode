@@ -93,7 +93,10 @@ public partial class MainWindow
         Editor.SelectAll();
     }
 
-    // ── Chord shortcut: Ctrl+K → Ctrl+C / Ctrl+K → Ctrl+U / Ctrl+K → Ctrl+F ──
+    // ── Chord shortcuts: Ctrl+K then Ctrl+C / Ctrl+U / Ctrl+O / Ctrl+F, or F / U / W ──
+    // All Ctrl+K chords live here. This window-level PreviewKeyDown tunnels before any
+    // control's handler and claims the Ctrl+K prefix, so a chord handled anywhere else
+    // would never see it.
 
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
@@ -165,7 +168,9 @@ public partial class MainWindow
             }
             else if (Keyboard.Modifiers == ModifierKeys.None)
             {
-                if (e.Key == Key.F) { CloseFolder(); e.Handled = true; return; }
+                if (e.Key == Key.F) { CloseFolder();    e.Handled = true; return; }
+                if (e.Key == Key.U) { CloseSavedTabs(); e.Handled = true; return; }
+                if (e.Key == Key.W) { CloseAllTabs();   e.Handled = true; return; }
             }
         }
     }

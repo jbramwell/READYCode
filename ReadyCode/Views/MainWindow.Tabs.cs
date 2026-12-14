@@ -457,13 +457,20 @@ public partial class MainWindow
         if (ViewModel.OpenTabs.Contains(tab)) ActivateTab(tab);
     }
 
-    private void TabContextCloseSaved_Click(object sender, RoutedEventArgs e)
+    private void TabContextCloseSaved_Click(object sender, RoutedEventArgs e) => CloseSavedTabs();
+
+    private void TabContextCloseAll_Click(object sender, RoutedEventArgs e) => CloseAllTabs();
+
+    // Ctrl+K U and the tab context menu's Close Saved
+    private void CloseSavedTabs()
     {
         foreach (var t in ViewModel.OpenTabs.Where(t => !t.IsModified).ToList())
             CloseTab(t);
     }
 
-    private void TabContextCloseAll_Click(object sender, RoutedEventArgs e)
+    // Ctrl+K W and the tab context menu's Close All. Stops at the first tab whose
+    // unsaved-changes prompt is cancelled.
+    private void CloseAllTabs()
     {
         foreach (var t in ViewModel.OpenTabs.ToList())
             if (!CloseTab(t)) break;

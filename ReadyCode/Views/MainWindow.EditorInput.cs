@@ -142,32 +142,6 @@ public partial class MainWindow
             return;
         }
 
-        // Ctrl+K chord prefix — next key determines the action
-        if (e.Key == Key.K && Keyboard.Modifiers == ModifierKeys.Control)
-        {
-            _ctrlKChordPending = true;
-            e.Handled = true;
-            return;
-        }
-        if (_ctrlKChordPending)
-        {
-            _ctrlKChordPending = false;
-            if (e.Key == Key.U) // Ctrl+K U — close saved tabs
-            {
-                foreach (var t in ViewModel.OpenTabs.Where(t => !t.IsModified).ToList())
-                    CloseTab(t);
-                e.Handled = true;
-                return;
-            }
-            if (e.Key == Key.W) // Ctrl+K W — close all tabs
-            {
-                foreach (var t in ViewModel.OpenTabs.ToList())
-                    if (!CloseTab(t)) break;
-                e.Handled = true;
-                return;
-            }
-        }
-
         // Ctrl+Space: open the full completion popup for the current prefix
         if (e.Key == Key.Space && Keyboard.Modifiers == ModifierKeys.Control)
         {
