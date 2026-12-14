@@ -165,6 +165,36 @@ public sealed class AppSession : IDisposable
             TimeSpan.FromSeconds(5), $"\"{text}\" to appear in the editor");
     }
 
+    /// <summary>
+    /// Clicks a button (or other invokable control) through UI Automation. WPF runs the click
+    /// asynchronously, so this returns even if the click opens a modal dialog.
+    /// </summary>
+    public static void Invoke(AutomationElement element) =>
+        ((InvokePattern)element.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
+
+    /// <summary>
+    /// Waits for one of the app's dialogs (a message box, for one) titled <paramref name="title"/>
+    /// to open, and returns it.
+    /// </summary>
+    public AutomationElement WaitForDialog(string title)
+    {
+        AutomationElement? dialog = null;
+        WaitUntil(() => (dialog = FindDialog(title)) != null, DefaultTimeout, $"the \"{title}\" dialog to open");
+        return dialog!;
+    }
+
+    /// <summary>Clicks the button named <paramref name="buttonName"/> (e.g. "Yes") in a dialog, then waits for it to close.</summary>
+    public void AnswerDialog(AutomationElement dialog, string buttonName)
+    {
+        string title = dialog.Current.Name;
+        var button = dialog.FindFirst(TreeScope.Descendants, new AndCondition(
+                new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button),
+                new PropertyCondition(AutomationElement.NameProperty, buttonName)))
+            ?? throw new InvalidOperationException($"The \"{title}\" dialog has no \"{buttonName}\" button.");
+        Invoke(button);
+        WaitUntil(() => FindDialog(title) == null, DefaultTimeout, $"the \"{title}\" dialog to close");
+    }
+
     /// <summary>Focuses a control and presses Enter in it.</summary>
     public void PressEnterIn(string automationId)
     {
@@ -239,19 +269,63 @@ public sealed class AppSession : IDisposable
         throw new DirectoryNotFoundException("Couldn't find the repo root (ReadyCode.sln) above " + AppContext.BaseDirectory);
     }
 
+    // An owned dialog can show up in UI Automation as a child of its owner or as a top-level
+    // window, so look in both places.
+    private AutomationElement? FindDialog(string title)
+    {
+        var condition = new AndCondition(
+            new PropertyCondition(AutomationElement.ProcessIdProperty, _process.Id),
+            new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Window),
+            new PropertyCondition(AutomationElement.NameProperty, title));
+        return Window.FindFirst(TreeScope.Children, condition)
+            ?? AutomationElement.RootElement.FindFirst(TreeScope.Children, condition);
+    }
+
     private void EnsureForeground()
     {
         IntPtr hwnd = _process.MainWindowHandle;
         for (int attempt = 0; attempt < 5; attempt++)
         {
-            SetForegroundWindow(hwnd);
+            if (attempt == 0) SetForegroundWindow(hwnd);
+            else ForceForeground(hwnd);
             Thread.Sleep(100);
-            GetWindowThreadProcessId(GetForegroundWindow(), out uint foregroundPid);
-            if (foregroundPid == (uint)_process.Id)
-                return;
+            if (IsAppInForeground()) return;
         }
         throw new InvalidOperationException(
             "Couldn't bring the app to the foreground, so no keystrokes were sent. Don't use the keyboard or mouse while UI tests run.");
+    }
+
+    private bool IsAppInForeground()
+    {
+        GetWindowThreadProcessId(GetForegroundWindow(), out uint foregroundPid);
+        return foregroundPid == (uint)_process.Id;
+    }
+
+    // Windows only lets the process that owns the foreground window, or that received the last
+    // input, take the foreground - and the test host is neither (it's started in the background
+    // by dotnet test, typically from a terminal in another app). Two standard ways round that:
+    // a mouse "move" of zero distance, which counts as this process's input without moving the
+    // pointer, and attaching to the foreground window's input queue while switching.
+    private static void ForceForeground(IntPtr hwnd)
+    {
+        var input = new INPUT { type = InputMouse, mi = new MOUSEINPUT { dwFlags = MouseEventMove } };
+        SendInput(1, [input], Marshal.SizeOf<INPUT>());
+
+        if (IsIconic(hwnd)) ShowWindow(hwnd, ShowWindowRestore);
+
+        uint foregroundThread = GetWindowThreadProcessId(GetForegroundWindow(), out _);
+        uint thisThread = GetCurrentThreadId();
+        bool attached = foregroundThread != 0 && foregroundThread != thisThread
+            && AttachThreadInput(thisThread, foregroundThread, true);
+        try
+        {
+            BringWindowToTop(hwnd);
+            SetForegroundWindow(hwnd);
+        }
+        finally
+        {
+            if (attached) AttachThreadInput(thisThread, foregroundThread, false);
+        }
     }
 
     // The clipboard API needs an STA thread (test threads are MTA), and the clipboard can be
@@ -293,6 +367,48 @@ public sealed class AppSession : IDisposable
 
     [DllImport("user32.dll")]
     private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
+
+    [DllImport("user32.dll")]
+    private static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
+
+    [DllImport("user32.dll")]
+    private static extern bool BringWindowToTop(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsIconic(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);
+
+    [DllImport("kernel32.dll")]
+    private static extern uint GetCurrentThreadId();
+
+    private const int ShowWindowRestore = 9;   // SW_RESTORE
+    private const uint InputMouse = 0;         // INPUT_MOUSE
+    private const uint MouseEventMove = 0x1;   // MOUSEEVENTF_MOVE (relative: 0, 0 doesn't move it)
+
+    // INPUT's union is sized by its largest member, MOUSEINPUT, so declaring only that member
+    // gives the right size on both x64 and ARM64.
+    [StructLayout(LayoutKind.Sequential)]
+    private struct INPUT
+    {
+        public uint type;
+        public MOUSEINPUT mi;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MOUSEINPUT
+    {
+        public int dx;
+        public int dy;
+        public uint mouseData;
+        public uint dwFlags;
+        public uint time;
+        public IntPtr dwExtraInfo;
+    }
 
     #endregion
 }

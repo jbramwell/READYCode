@@ -52,4 +52,7 @@ Things worth knowing:
   Caps Lock; compare case-insensitively (as `NewTabWithText` does).
 - **Controls only exist once they're visible.** The editor, for example, isn't in the UI
   Automation tree until a tab is open; `Get` waits for a control to appear.
+- **Message boxes:** click the button with `AppSession.Invoke`, then
+  `app.AnswerDialog(app.WaitForDialog("Discard Changes"), "No")`. `Invoke` returns straight
+  away, even when the click opens a modal dialog.
 - To test a build other than the Debug one, set `READYCODE_EXE` to its path.
