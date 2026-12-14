@@ -118,10 +118,19 @@ Full documentation, covering every feature in depth, lives in [docs/](docs/READM
   and `.prg` file under an open folder (a `.prg` is decoded to text for matching and re-tokenized on
   write-back), with match-case, whole-word, and regular-expression options, a results tree grouped by
   file, and a project-wide Replace All.
-- **Source Control (Git)** - a Source Control panel (Ctrl+Shift+G) for staging, discarding, committing and stashing
-  changes, pushing and pulling, the current branch in the status bar, changed files colored in the Explorer, and a Git menu.
-  Diffs of tokenized `.prg` files show readable BASIC. Uses your installed
-  [Git for Windows](https://git-scm.com/download/win) (optional).
+- **Source Control (Git)** - VS Code-style Git support. A Source Control panel (Ctrl+Shift+G) for
+  staging, discarding, committing (including amend, and commit-and-push/sync) and stashing changes, with
+  a Merge Changes section when a merge or pull conflicts. Fetch, pull, push and sync, with optional auto
+  fetch, a Cancel button for slow servers, and Publish Branch for a branch that isn't on a remote yet.
+  A Graph section shows the commit history with branch lanes and badges; expand a commit to see its
+  files and open their changes. The current branch is in the status bar, which opens a branch picker
+  for switching and creating branches; merging, renaming and deleting are in Manage Branches. A Git menu
+  adds Clone Repository, Local Repositories (repositories from your recent folders), Initialize
+  Repository, Manage Remotes, and a GitHub submenu for opening the repository, a file or its pull
+  requests and issues on GitHub, copying permalinks, and creating pull requests. Changed files are
+  colored in the Explorer and changed lines are marked in the editor gutter. Diffs of tokenized `.prg`
+  files show readable BASIC. Uses your installed [Git for Windows](https://git-scm.com/download/win)
+  (optional).
 - **File Compare** - right-click two files in either Explorer (Select file for comparison, then Compare
   file) for a line- and word-level diff, in Split or Unified view, with an Ignore Whitespace toggle.
   Either file can be BASIC or assembly source, `.prg` (decoded to text) or already-plain-text - the two
