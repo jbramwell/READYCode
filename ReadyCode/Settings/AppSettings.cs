@@ -20,9 +20,15 @@ public class AppSettings
     public bool ShowC64UMenu { get; set; } = true;
 
     /// <summary>
+    /// The <see cref="C64UUrl"/> a new install starts with: a reminder to enter the device's
+    /// address, not a usable URL.
+    /// </summary>
+    public const string C64UUrlPlaceholder = "http://{YOUR-C64U-IP-ADDRESS-GOES-HERE}/";
+
+    /// <summary>
     /// Base URL of the Commodore 64 Ultimate's REST API (e.g. http://192.168.50.123/).
     /// </summary>
-    public string C64UUrl { get; set; } = "http://{YOUR-C64U-IP-ADDRESS-GOES-HERE}/";
+    public string C64UUrl { get; set; } = C64UUrlPlaceholder;
 
     /// <summary>
     /// Whether the VICE menu is shown in the main menu bar.

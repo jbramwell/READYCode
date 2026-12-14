@@ -680,8 +680,10 @@ public class SettingsViewModel : INotifyPropertyChanged
         if (!int.TryParse(AsmCommentAlignColumnText, out int commentAlign) || commentAlign < 1)
             return "Please enter a whole number greater than zero for the comment alignment column.";
 
+        // The placeholder a new install starts with isn't a URL, but it means "not set yet", so
+        // it mustn't stop someone without a C64 Ultimate from saving their other settings.
         string url = C64UUrl.Trim();
-        if (!string.IsNullOrEmpty(url) && !Uri.TryCreate(url, UriKind.Absolute, out _))
+        if (!string.IsNullOrEmpty(url) && url != AppSettings.C64UUrlPlaceholder && !Uri.TryCreate(url, UriKind.Absolute, out _))
             return "Please enter a valid URL for the C64 Ultimate (e.g. http://192.168.50.123/).";
 
         if (!int.TryParse(LineNumberPaddingText, out int padding) || padding < 0)

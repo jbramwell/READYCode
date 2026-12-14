@@ -1672,6 +1672,10 @@
         <Style TargetType="MenuItem">
             <Setter Property="Background"
                     Value="Transparent"/>
+            <!-- WPF doesn't report a menu item's shortcut to UI Automation, so screen readers
+                 couldn't announce it. Report the shortcut shown in the menu. -->
+            <Setter Property="AutomationProperties.AcceleratorKey"
+                    Value="{Binding InputGestureText, RelativeSource={RelativeSource Self}}"/>
             <Setter Property="Foreground"
                     Value="{DynamicResource ThemeMenuItemFg}"/>
             <Setter Property="Template">

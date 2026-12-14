@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using System.IO;
+using System.Text.Json;
 using System.Windows.Automation;
 using Xunit;
 
@@ -117,15 +118,15 @@ public class KeyboardShortcutsTests
         AppSession.Invoke(FindById(settings, "AssignShortcutButton"));
 
         // Default can't be changed, so assigning asks for a new profile's name first.
-        var nameDialog = app.WaitForDialog("New Shortcut Profile");
+        var nameDialog = WaitForDialogOf(settings, "New Shortcut Profile");
         AppSession.Invoke(FindById(nameDialog, "OkButton"));
-        AppSession.WaitUntil(() => FindDialogByName(app, "New Shortcut Profile") == null,
+        AppSession.WaitUntil(() => FindDialogOf(settings, "New Shortcut Profile") == null,
             TimeSpan.FromSeconds(5), "the profile name dialog to close");
         app.AnswerDialog(settings, "OK");
 
         app.SendKeys("^%j");
         WaitForTabCount(app, 1);
-        AppSession.WaitUntil(() => File.ReadAllText(Path.Combine(app.DataDirectory, "settings.json")).Contains("Ctrl+Alt+J"),
+        AppSession.WaitUntil(() => SavedShortcuts(app, "My Shortcuts", NewProgramId) == "Ctrl+Alt+J",
             TimeSpan.FromSeconds(5), "the new profile to be saved");
         Assert.Null(app.ErrorLogText);
     }
@@ -139,8 +140,8 @@ public class KeyboardShortcutsTests
 
         CaptureKeys(app, settings, "^n", "Ctrl+N");
         AppSession.Invoke(FindById(settings, "AssignShortcutButton"));
-        app.AnswerDialog(app.WaitForDialog("Keyboard Shortcuts"), "No");
-        Assert.Null(FindDialogByName(app, "New Shortcut Profile"));
+        AnswerDialogOf(settings, "Keyboard Shortcuts", "No");
+        Assert.Null(FindDialogOf(settings, "New Shortcut Profile"));
         app.AnswerDialog(settings, "Cancel");
 
         // Ctrl+N still belongs to New › Program File.
@@ -199,6 +200,30 @@ public class KeyboardShortcutsTests
     private static string GetCaptureText(AutomationElement settings) =>
         ((ValuePattern)FindById(settings, "ShortcutCaptureBox").GetCurrentPattern(ValuePattern.Pattern)).Current.Value;
 
+    // A command's shortcuts in a profile saved in settings.json, joined with ", ", or null if
+    // the profile or command isn't there (yet). Parsed rather than searched as text, since the
+    // file escapes "+" as +.
+    private static string? SavedShortcuts(AppSession app, string profileName, string id)
+    {
+        try
+        {
+            using var json = JsonDocument.Parse(File.ReadAllText(Path.Combine(app.DataDirectory, "settings.json")));
+            if (!json.RootElement.TryGetProperty("ShortcutProfiles", out var profiles) || profiles.ValueKind != JsonValueKind.Array)
+                return null;
+            foreach (var profile in profiles.EnumerateArray())
+            {
+                if (profile.GetProperty("Name").GetString() == profileName
+                    && profile.GetProperty("Overrides").TryGetProperty(id, out var keys))
+                    return string.Join(", ", keys.EnumerateArray().Select(k => k.GetString()));
+            }
+            return null;
+        }
+        catch (Exception ex) when (ex is IOException or JsonException)
+        {
+            return null;   // Not written yet, or caught mid-save.
+        }
+    }
+
     // The editor tabs are the items of the TabBar list.
     private static int TabCount(AppSession app) =>
         app.Find("TabBar")?.FindAll(TreeScope.Children,
@@ -246,15 +271,33 @@ public class KeyboardShortcutsTests
         return element;
     }
 
-    // A dialog of the app's, wherever UI Automation puts it: under the main window, under the
-    // Settings window, or at the top level.
-    private static AutomationElement? FindDialogByName(AppSession app, string title)
+    // A dialog opened by the Settings window. UI Automation lists it under its owner, the
+    // Settings window, or at the top level - not under the main window, where
+    // AppSession.WaitForDialog looks.
+    private static AutomationElement? FindDialogOf(AutomationElement owner, string title)
     {
         var condition = new AndCondition(
             new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Window),
             new PropertyCondition(AutomationElement.NameProperty, title));
-        return app.Window.FindFirst(TreeScope.Descendants, condition)
+        return owner.FindFirst(TreeScope.Children, condition)
             ?? AutomationElement.RootElement.FindFirst(TreeScope.Children, condition);
+    }
+
+    private static AutomationElement WaitForDialogOf(AutomationElement owner, string title)
+    {
+        AutomationElement? dialog = null;
+        AppSession.WaitUntil(() => (dialog = FindDialogOf(owner, title)) != null, TimeSpan.FromSeconds(15),
+            $"the \"{title}\" dialog to open");
+        return dialog!;
+    }
+
+    // Clicks a button in a dialog opened by the Settings window, then waits for it to close.
+    private static void AnswerDialogOf(AutomationElement owner, string title, string buttonName)
+    {
+        var dialog = WaitForDialogOf(owner, title);
+        AppSession.Invoke(FindByName(dialog, ControlType.Button, buttonName));
+        AppSession.WaitUntil(() => FindDialogOf(owner, title) == null, TimeSpan.FromSeconds(15),
+            $"the \"{title}\" dialog to close");
     }
 
     #endregion
