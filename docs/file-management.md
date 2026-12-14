@@ -8,11 +8,22 @@ Opening a folder (**File > Open Folder...**, Ctrl+K Ctrl+O) populates the Explor
 
 The tree supports the conventions you would expect from a modern editor: inline creation of new files, folders, and disk images; inline rename; drag-and-drop to move or embed items (see below); cut/copy/paste; delete; and Reveal in File Explorer to jump to the item in Windows Explorer. Right-click any item for its full context menu, including options to disassemble it or send it straight to a C64 Ultimate or VICE - see [Transferring to Hardware and Emulators](c64-ultimate-and-vice.md).
 
+## Open Recent
+
+**File > Open Recent** works like VS Code's. From the top:
+
+- **Reopen Closed Editor** (Ctrl+Shift+T) reopens the tab you closed most recently.
+- The folders you've opened recently, newest first. The folder that's open now isn't listed.
+- The files you've opened or saved recently, newest first.
+- **Clear Recently Opened...** empties both lists, after asking.
+
+Up to 10 folders and 10 files are remembered. If you choose one that has since been moved or deleted, READYCode offers to remove it from the list.
+
 ## Tabs
 
 Every open file gets its own tab, showing the file name and a dot when there are unsaved changes.
 
-- **Reopen Closed Tab** (Ctrl+Shift+T) keeps a short history of recently closed tabs.
+- **Reopen Closed Editor** (Ctrl+Shift+T, also under **File > Open Recent**) keeps a short history of recently closed tabs.
 - **Restore previous session**, a Preferences option, reopens exactly the tabs you had open (including which ones were in Hex Editor mode) the next time you launch READYCode.
 - The tab context menu offers Close, Close Others, Close to the Right, Close Saved (Ctrl+K U), and Close All (Ctrl+K W).
 - If enough tabs are open that they overflow the tab bar, a dropdown button appears to list and jump to any of them.

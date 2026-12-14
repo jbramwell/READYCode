@@ -2201,13 +2201,11 @@
                         Command="{Binding FileOpenFolderCommand}"
                         InputGestureText="Ctrl+K Ctrl+O"/>
                 <MenuItem Header="Open _Recent"
-                        x:Name="RecentFilesMenuItem">
-                    <MenuItem Header="(none)"
-                            IsEnabled="False"/>
+                        x:Name="RecentFilesMenuItem"
+                        SubmenuOpened="RecentFilesMenuItem_SubmenuOpened">
+                    <!-- Filled in by RefreshRecentMenu -->
+                    <MenuItem Header="Reopen Closed _Editor"/>
                 </MenuItem>
-                <MenuItem Header="Reopen Closed _Tab"
-                        Command="{Binding TabReopenClosedCommand}"
-                        InputGestureText="Ctrl+Shift+T"/>
                 <Separator/>
                 <MenuItem Header="_Close Editor"
                         Command="{Binding TabCloseCurrentCommand}"

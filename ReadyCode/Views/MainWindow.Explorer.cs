@@ -204,6 +204,7 @@ public partial class MainWindow
     {
         ViewModel.LoadFolder(path);
         ViewModel.Project.RootPath = path;
+        ViewModel.Settings.AddRecentFolder(path);
         ViewModel.Settings.Save();
         OnProjectFolderChangedForGit();
 

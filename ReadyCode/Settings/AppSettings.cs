@@ -134,9 +134,14 @@ public class AppSettings
     public double SettingsWindowHeight { get; set; } = 520;
 
     /// <summary>
-    /// The 5 most recently opened or saved files, newest first.
+    /// The most recently opened or saved files (up to <see cref="MaxRecentItems"/>), newest first.
     /// </summary>
     public List<string> RecentFiles { get; set; } = new();
+
+    /// <summary>
+    /// The most recently opened folders (up to <see cref="MaxRecentItems"/>), newest first.
+    /// </summary>
+    public List<string> RecentFolders { get; set; } = new();
 
     /// <summary>
     /// When true, tabs open at the end of the previous session are reopened on startup.
@@ -490,17 +495,39 @@ public class AppSettings
         JsonSettingsFile.Load<AppSettings>(SettingsFilePath, ErrorLog.Write) ?? new AppSettings();
 
     /// <summary>
-    /// Adds a file path to the list of recent files, moving it to the front if it already
-    /// exists, and ensuring the list doesn't exceed 10 items.
+    /// How many recent files, and how many recent folders, File › Open Recent remembers.
+    /// </summary>
+    public const int MaxRecentItems = 10;
+
+    /// <summary>
+    /// Adds a file path to the list of recent files, moving it to the front if it's already
+    /// there (in any letter case), and keeping at most <see cref="MaxRecentItems"/>.
     /// </summary>
     /// <param name="path">The file path to add.</param>
-    public void AddRecentFile(string path)
-    {
-        RecentFiles.Remove(path);
-        RecentFiles.Insert(0, path);
+    public void AddRecentFile(string path) => AddRecent(RecentFiles, path);
 
-        if (RecentFiles.Count > 10)
-            RecentFiles.RemoveRange(10, RecentFiles.Count - 10);
+    /// <summary>
+    /// Adds a folder path to the list of recent folders, moving it to the front if it's already
+    /// there (in any letter case), and keeping at most <see cref="MaxRecentItems"/>.
+    /// </summary>
+    /// <param name="path">The folder path to add.</param>
+    public void AddRecentFolder(string path) => AddRecent(RecentFolders, Path.TrimEndingDirectorySeparator(path));
+
+    /// <summary>
+    /// Forgets the recent files and folders (File › Open Recent › Clear Recently Opened).
+    /// </summary>
+    public void ClearRecent()
+    {
+        RecentFiles.Clear();
+        RecentFolders.Clear();
+    }
+
+    private static void AddRecent(List<string> list, string path)
+    {
+        list.RemoveAll(p => string.Equals(p, path, StringComparison.OrdinalIgnoreCase));
+        list.Insert(0, path);
+        if (list.Count > MaxRecentItems)
+            list.RemoveRange(MaxRecentItems, list.Count - MaxRecentItems);
     }
 
     /// <summary>

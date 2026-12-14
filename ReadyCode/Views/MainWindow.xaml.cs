@@ -376,7 +376,10 @@ public partial class MainWindow : Window
 
         UpdateScreenPositionStatus();
         UpdateLineCountStatus();
-        RefreshRecentFiles();
+        // Folders opened before READYCode remembered recent folders.
+        if (ViewModel.Settings.RecentFolders.Count == 0 && ViewModel.Project.IsOpen)
+            ViewModel.Settings.AddRecentFolder(ViewModel.Project.RootPath);
+        RefreshRecentMenu();
 
         // Restore side panel states from previous session
         if (ViewModel.Settings.IsLeftPanelOpen)
@@ -694,7 +697,7 @@ public partial class MainWindow : Window
     // Gates Close Folder, which only makes sense once a folder has been opened.
     private bool HasFolderOpen() => ViewModel.Project.IsOpen;
 
-    // Gates Reopen Closed Tab, which only makes sense once a tab has actually been closed.
+    // Gates Reopen Closed Editor, which only makes sense once a tab has actually been closed.
     private bool HasClosedTabHistory() => _closedTabHistory.Count > 0;
     #region Side Panels
     #region Inline Rename

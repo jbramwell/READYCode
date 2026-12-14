@@ -586,33 +586,103 @@ public partial class MainWindow
         RequestGitRefresh();
         ViewModel.Settings.AddRecentFile(path);
         ViewModel.Settings.Save();
-        RefreshRecentFiles();
     }
 
-    private void RefreshRecentFiles()
+    // File › Open Recent, as in VS Code: Reopen Closed Editor, the recent folders (not the one
+    // that's open), the recent files, then Clear Recently Opened - with separators between.
+    // Rebuilt each time the submenu opens, so it always reflects the folder open now.
+    private void RefreshRecentMenu()
     {
-        RecentFilesMenuItem.Items.Clear();
-        var files = ViewModel.Settings.RecentFiles;
-        if (files.Count == 0)
+        var menu = RecentFilesMenuItem;
+        menu.Items.Clear();
+        menu.Items.Add(new MenuItem
         {
-            RecentFilesMenuItem.Items.Add(new System.Windows.Controls.MenuItem
-            {
-                Header = "(none)",
-                IsEnabled = false
-            });
+            Header = "Reopen Closed _Editor",
+            Command = TabReopenClosedCommand,
+            InputGestureText = "Ctrl+Shift+T",
+        });
+
+        var settings = ViewModel.Settings;
+        string openFolder = ViewModel.Project.IsOpen ? Path.TrimEndingDirectorySeparator(ViewModel.Project.RootPath) : string.Empty;
+        var folders = settings.RecentFolders.Where(f => !string.Equals(f, openFolder, StringComparison.OrdinalIgnoreCase)).ToList();
+        var files = settings.RecentFiles;
+
+        if (folders.Count > 0)
+        {
+            menu.Items.Add(new Separator());
+            foreach (string folder in folders)
+                menu.Items.Add(RecentMenuItem(folder, () => OpenRecentFolder(folder)));
+        }
+        if (files.Count > 0)
+        {
+            menu.Items.Add(new Separator());
+            foreach (string file in files)
+                menu.Items.Add(RecentMenuItem(file, () => OpenRecentFile(file)));
+        }
+
+        menu.Items.Add(new Separator());
+        var clear = new MenuItem { Header = "_Clear Recently Opened...", IsEnabled = folders.Count > 0 || files.Count > 0 };
+        clear.Click += (_, _) => ClearRecentlyOpened();
+        menu.Items.Add(clear);
+    }
+
+    // A recent folder or file, shown by its full path. Underscores are doubled so WPF doesn't
+    // take them for access keys.
+    private static MenuItem RecentMenuItem(string path, Action open)
+    {
+        var item = new MenuItem { Header = path.Replace("_", "__"), ToolTip = path };
+        item.Click += (_, _) => open();
+        return item;
+    }
+
+    private void OpenRecentFolder(string folder)
+    {
+        if (!Directory.Exists(folder))
+        {
+            OfferToForgetRecent(folder, isFolder: true);
             return;
         }
-        foreach (string path in files)
+        OpenFolderPath(folder);
+    }
+
+    private void OpenRecentFile(string file)
+    {
+        if (!File.Exists(file))
         {
-            string capturedPath = path;
-            var item = new System.Windows.Controls.MenuItem
-            {
-                Header = Path.GetFileName(path),
-                ToolTip = path
-            };
-            item.Click += (_, _) => OpenFileByPath(capturedPath);
-            RecentFilesMenuItem.Items.Add(item);
+            OfferToForgetRecent(file, isFolder: false);
+            return;
         }
+        OpenFileByPath(file);
+    }
+
+    // A recent item that was moved or deleted since: offers to take it off the list.
+    private void OfferToForgetRecent(string path, bool isFolder)
+    {
+        if (MessageBox.Show(this,
+                $"The {(isFolder ? "folder" : "file")} \"{path}\" no longer exists. It may have been moved, renamed or deleted.\n\n" +
+                "Remove it from the recently opened list?",
+                "Open Recent", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.Yes) != MessageBoxResult.Yes)
+            return;
+
+        var list = isFolder ? ViewModel.Settings.RecentFolders : ViewModel.Settings.RecentFiles;
+        list.RemoveAll(p => string.Equals(p, path, StringComparison.OrdinalIgnoreCase));
+        ViewModel.Settings.Save();
+    }
+
+    private void ClearRecentlyOpened()
+    {
+        if (MessageBox.Show(this, "Clear the list of recently opened folders and files?\n\nThis can't be undone.",
+                "Clear Recently Opened", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+            return;
+
+        ViewModel.Settings.ClearRecent();
+        ViewModel.Settings.Save();
+        ViewModel.SetStatus("Cleared the recently opened folders and files.");
+    }
+
+    private void RecentFilesMenuItem_SubmenuOpened(object sender, RoutedEventArgs e)
+    {
+        if (e.OriginalSource == RecentFilesMenuItem) RefreshRecentMenu();
     }
 
     #endregion

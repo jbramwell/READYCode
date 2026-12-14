@@ -11,7 +11,7 @@ A reference for every keyboard shortcut in READYCode, grouped by category. Most 
 | Ctrl+Alt+N | New Assembly File |
 | Ctrl+O | Open File... |
 | Ctrl+K, Ctrl+O | Open Folder... |
-| Ctrl+Shift+T | Reopen Closed Tab |
+| Ctrl+Shift+T | Reopen Closed Editor |
 | Ctrl+F4 | Close Editor |
 | Ctrl+K, F | Close Folder |
 | Ctrl+S | Save |
