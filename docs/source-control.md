@@ -250,6 +250,7 @@ For a repository on github.com, **Git > GitHub** opens GitHub's pages for it in 
 | Command | What it does |
 | --- | --- |
 | Clone Repository... | Copies a repository from a URL into a new folder and opens it. See [Cloning a repository](#cloning-a-repository) |
+| Local Repositories | Reopens a repository from your [recently opened folders](file-management.md#open-recent), newest first, with the folder it opens shown beside it. The open repository is checked. **Open Local Repository...** opens any other folder |
 | Commit or Stash... | Opens the Source Control panel, ready to type a commit message |
 | Stash | Stash all, staged or unstaged changes; apply or pop the latest stash; drop all stashes. See [Stashing](#stashing) |
 | Fetch, Pull, Push, Sync, Publish Branch... | See [Pushing, pulling and syncing](#pushing-pulling-and-syncing) |

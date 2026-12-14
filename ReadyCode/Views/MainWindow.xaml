@@ -2426,6 +2426,18 @@
                                 Style="{StaticResource MenuItemIconText}"/>
                     </MenuItem.Icon>
                 </MenuItem>
+                <!-- Filled in each time it opens - see MainWindow.GitLocalRepositories.cs. The
+                     placeholder gives it the submenu arrow. -->
+                <MenuItem x:Name="GitLocalRepositoriesMenu"
+                        Header="Local Repositories"
+                        SubmenuOpened="GitLocalRepositoriesMenu_SubmenuOpened">
+                    <MenuItem.Icon>
+                        <TextBlock Text="&#xE8B7;"
+                                Style="{StaticResource MenuItemIconText}"/>
+                    </MenuItem.Icon>
+                    <MenuItem Header="(none)"
+                            IsEnabled="False"/>
+                </MenuItem>
                 <Separator/>
                 <MenuItem Header="_Commit or Stash..."
                         Command="{Binding GitOpenSourceControlCommand}"

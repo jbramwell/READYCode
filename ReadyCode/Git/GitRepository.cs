@@ -55,6 +55,32 @@ public sealed class GitRepository
     #region Public Methods
 
     /// <summary>
+    /// Quickly finds the top-level folder of the repository containing <paramref name="folder"/>,
+    /// by looking for a <c>.git</c> folder (or, in a worktree or submodule, a <c>.git</c> file) in
+    /// it and the folders above it. Doesn't run Git, so it suits building a menu; use
+    /// <see cref="DiscoverAsync"/> to open the repository.
+    /// </summary>
+    /// <param name="folder">The folder to look from.</param>
+    /// <returns>The top-level folder, or null if <paramref name="folder"/> doesn't exist or isn't in a repository.</returns>
+    public static string? FindWorkTreeRoot(string folder)
+    {
+        try
+        {
+            for (var dir = new DirectoryInfo(folder); dir is { Exists: true }; dir = dir.Parent)
+            {
+                string dotGit = Path.Combine(dir.FullName, ".git");
+                if (Directory.Exists(dotGit) || File.Exists(dotGit))
+                    return Path.TrimEndingDirectorySeparator(dir.FullName);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or System.Security.SecurityException)
+        {
+            // An unreadable or malformed path isn't a repository we can offer.
+        }
+        return null;
+    }
+
+    /// <summary>
     /// Finds the repository that contains <paramref name="folder"/>, which may be the repository's
     /// top-level folder or any folder inside it.
     /// </summary>
