@@ -73,9 +73,10 @@ public enum AddressSizeOverride
 /// <param name="SymbolName">The entry's referenced symbol name, or null if it is a numeric literal.</param>
 /// <param name="SymbolOffset">A constant integer added to <paramref name="SymbolName"/>'s resolved value (e.g. the "+1" in "msgptr+1"), 0 if none.</param>
 /// <param name="Text">The entry as written (e.g. "LABEL+1"), for error messages; null if unknown.</param>
-public sealed record AsmWordEntry(int? NumericValue, string? SymbolName, int SymbolOffset = 0, string? Text = null);
+/// <param name="Part">For a symbol, whether "&lt;" or "&gt;" takes its low or high byte. A number's part is already applied to <paramref name="NumericValue"/>.</param>
+public sealed record AsmWordEntry(int? NumericValue, string? SymbolName, int SymbolOffset = 0, string? Text = null, AsmBytePart Part = AsmBytePart.Whole);
 
-/// <summary>Which part of a value a ".byte" entry takes.</summary>
+/// <summary>Which part of a value an operand or a ".byte" / ".word" entry takes.</summary>
 public enum AsmBytePart
 {
     /// <summary>The whole value, which must fit in a byte.</summary>
@@ -165,6 +166,11 @@ public sealed record AsmByteSymbol(int Index, string SymbolName, int SymbolOffse
 /// True when <paramref name="Label"/> was written in column 1 without a colon ("LOOP lda #1"),
 /// the form a mistyped mnemonic also takes - so the assembler warns when such a label is never used.
 /// </param>
+/// <param name="OperandPart">
+/// For a non-immediate operand that names a symbol ("lda &lt;PTR"), whether "&lt;" or "&gt;" takes
+/// its low or high byte, applied once the symbol is resolved. A number's part is already applied
+/// to <paramref name="NumericValue"/>, and an immediate's is in <paramref name="Form"/>.
+/// </param>
 /// <param name="ByteSymbols">
 /// For a ".byte"/".text" line, the entries that name a symbol, to be filled into
 /// <paramref name="ByteData"/> once every symbol's value is known; null if there are none.
@@ -189,7 +195,8 @@ public sealed record ParsedAsmLine(
     AddressSizeOverride SizeOverride = AddressSizeOverride.None,
     string? SizeOverrideText = null,
     IReadOnlyList<AsmByteSymbol>? ByteSymbols = null,
-    bool LabelHasNoColon = false);
+    bool LabelHasNoColon = false,
+    AsmBytePart OperandPart = AsmBytePart.Whole);
 
 /// <summary>
 /// Parses a single line of 6502 assembly source into its label, mnemonic, and operand shape.
@@ -517,9 +524,13 @@ public class AsmLineParser
         if (operand.StartsWith('#'))
         {
             string immText = operand[1..];
-            OperandForm immForm = OperandForm.Immediate;
-            if (immText.StartsWith('<')) { immForm = OperandForm.ImmediateLowByte; immText = immText[1..]; }
-            else if (immText.StartsWith('>')) { immForm = OperandForm.ImmediateHighByte; immText = immText[1..]; }
+            immText = StripByteOperator(immText, out AsmBytePart immPart);
+            OperandForm immForm = immPart switch
+            {
+                AsmBytePart.Low => OperandForm.ImmediateLowByte,
+                AsmBytePart.High => OperandForm.ImmediateHighByte,
+                _ => OperandForm.Immediate,
+            };
 
             // "#@w 5" - an override inside the immediate rather than before it.
             if (TryStripSizeOverride(ref immText, out _, out string? immOverride))
@@ -574,18 +585,71 @@ public class AsmLineParser
         _ => "this",
     };
 
+    // Immediates arrive with any "<"/">" already taken off and recorded in their form; any other
+    // operand ("lda <PTR", "lda (<PTR),y") has it taken off here. A number's low/high byte is
+    // worked out now, and a symbol's in pass 2, using OperandPart. Either way the result is below
+    // $100, so a number or constant can use zero page; a label stays absolute, as labels always do.
     private static ParsedAsmLine ResolveInner(int lineNumber, string? label, string mnemonic, OperandForm form, string innerText)
     {
+        string written = innerText;
+        var part = AsmBytePart.Whole;
+        if (form is not (OperandForm.Immediate or OperandForm.ImmediateLowByte or OperandForm.ImmediateHighByte))
+            innerText = StripByteOperator(innerText, out part);
+
         if (!TrySplitOffset(innerText, out string baseText, out int offset))
-            return new ParsedAsmLine(lineNumber, label, mnemonic, OperandForm.None, null, null, $"Malformed operand \"{innerText}\".");
+            return new ParsedAsmLine(lineNumber, label, mnemonic, OperandForm.None, null, null, $"Malformed operand \"{written}\".");
 
         if (!TryParseValue(baseText, out int value, out string? symbol, out bool isWideHexLiteral))
-            return new ParsedAsmLine(lineNumber, label, mnemonic, OperandForm.None, null, null, $"Malformed operand \"{innerText}\".");
+            return new ParsedAsmLine(lineNumber, label, mnemonic, OperandForm.None, null, null, $"Malformed operand \"{written}\".");
+
+        // "$C095" is 4 digits, but "<$C095" is a byte, so the digit count no longer asks for absolute.
+        if (part != AsmBytePart.Whole) isWideHexLiteral = false;
 
         return symbol != null
-            ? new ParsedAsmLine(lineNumber, label, mnemonic, form, null, symbol, null, SymbolOffset: offset)
-            : new ParsedAsmLine(lineNumber, label, mnemonic, form, value + offset, null, null, OperandIsWideHexLiteral: isWideHexLiteral);
+            ? new ParsedAsmLine(lineNumber, label, mnemonic, form, null, symbol, null, SymbolOffset: offset, OperandPart: part)
+            : new ParsedAsmLine(lineNumber, label, mnemonic, form, ApplyBytePart(value + offset, part), null, null, OperandIsWideHexLiteral: isWideHexLiteral);
     }
+
+    // Takes a leading "<" (low byte) or ">" (high byte) off an expression. The operator applies
+    // to the whole expression after it, so ">START+3" is the high byte of START+3. Parentheses
+    // around that expression are allowed and mean the same: ">(START+3)".
+    private static string StripByteOperator(string text, out AsmBytePart part)
+    {
+        text = text.Trim();
+        part = text.StartsWith('<') ? AsmBytePart.Low : text.StartsWith('>') ? AsmBytePart.High : AsmBytePart.Whole;
+        if (part == AsmBytePart.Whole) return text;
+
+        text = text[1..].Trim();
+        if (text.StartsWith('(') && FindClosingParen(text) == text.Length - 1)
+            text = text[1..^1].Trim();
+        return text;
+    }
+
+    // The index of the ")" that closes the "(" at index 0, or -1 if there isn't one.
+    private static int FindClosingParen(string text)
+    {
+        int depth = 0;
+        for (int i = 0; i < text.Length; i++)
+        {
+            if (text[i] == '(') depth++;
+            else if (text[i] == ')' && --depth == 0) return i;
+        }
+        return -1;
+    }
+
+    /// <summary>
+    /// Applies a "&lt;" or "&gt;" operator to a value: the low byte (value AND $FF), the high
+    /// byte ((value &gt;&gt; 8) AND $FF), or the value unchanged.
+    /// </summary>
+    /// <param name="value">The value of the expression the operator applies to.</param>
+    /// <param name="part">Which part of the value to take.</param>
+    /// <returns>The selected part of <paramref name="value"/>.</returns>
+    internal static int ApplyBytePart(int value, AsmBytePart part) => part switch
+    {
+        AsmBytePart.Low => value & 0xFF,
+        AsmBytePart.High => (value >> 8) & 0xFF,
+        _ => value,
+    };
 
     // Returns whether code begins with the given directive name, splitting off its trimmed
     // argument text. A directive name must be followed by whitespace or end-of-line so e.g.
@@ -817,7 +881,8 @@ public class AsmLineParser
                 return false;
             }
 
-            if (!TrySplitOffset(token, out string baseText, out int offset))
+            string exprText = StripByteOperator(token, out AsmBytePart part);
+            if (!TrySplitOffset(exprText, out string baseText, out int offset))
             {
                 error = $"Malformed .word value \"{token}\".";
                 return false;
@@ -839,8 +904,8 @@ public class AsmLineParser
             }
 
             result.Add(symbol != null
-                ? new AsmWordEntry(null, symbol, offset, token)
-                : new AsmWordEntry(value + offset, null, Text: token));
+                ? new AsmWordEntry(null, symbol, offset, token, part)
+                : new AsmWordEntry(ApplyBytePart(value + offset, part), null, Text: token));
         }
 
         entries = result;
@@ -857,10 +922,7 @@ public class AsmLineParser
         symbol = null;
         error = null;
 
-        var part = AsmBytePart.Whole;
-        string text = token;
-        if (text.StartsWith('<')) { part = AsmBytePart.Low; text = text[1..].Trim(); }
-        else if (text.StartsWith('>')) { part = AsmBytePart.High; text = text[1..].Trim(); }
+        string text = StripByteOperator(token, out AsmBytePart part);
 
         if (!TrySplitOffset(text, out string baseText, out int offset)
             || !TryParseValue(baseText, out int number, out string? name, out _))
@@ -887,7 +949,7 @@ public class AsmLineParser
             return false;
         }
 
-        value = (byte)(part == AsmBytePart.High ? whole >> 8 : whole & 0xFF);
+        value = (byte)ApplyBytePart(whole, part);
         return true;
     }
 

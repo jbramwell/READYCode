@@ -1684,6 +1684,104 @@ public class Asm6502AssemblerTests
 
     #endregion
 
+    #region < and > (low and high byte) operators
+
+    [Fact]
+    public void Assemble_ImmediateLowByteOfLiteral()
+    {
+        Assert.Equal(new byte[] { 0xA9, 0x95 }, CodeOf(AssembleAt0360("lda #<$C095")));
+    }
+
+    [Fact]
+    public void Assemble_ImmediateHighByteOfLiteral()
+    {
+        Assert.Equal(new byte[] { 0xA2, 0xC0 }, CodeOf(AssembleAt0360("ldx #>$C095")));
+    }
+
+    [Fact]
+    public void Assemble_ImmediateLowAndHighByteOfForwardLabel()
+    {
+        var result = new Asm6502Assembler().Assemble("* = $C091\nSTART: ldx #>DEFMSG\n lda #<DEFMSG\nDEFMSG: .null \"HI\"");
+        Assert.True(result.Success, string.Join("; ", result.Errors.Select(e => e.Message)));
+
+        Assert.Equal(new byte[] { 0xA2, 0xC0, 0xA9, 0x95 }, CodeOf(result)[..4]);
+        // Pass 1 placed DEFMSG at $C095 and pass 2 emitted its bytes there: 2 + 2 bytes of
+        // immediates after $C091, then the string.
+        Assert.Equal(0xC095, result.Labels["DEFMSG"]);
+        Assert.Equal(new byte[] { 0x48, 0x49, 0x00 }, CodeOf(result)[4..]);
+    }
+
+    [Fact]
+    public void Assemble_HighByteAppliesToWholeExpression_WithOrWithoutParentheses()
+    {
+        var result = new Asm6502Assembler().Assemble("* = $0360\nSTART = $C0FE\n lda #>START+3\n lda #>(START+3)");
+        Assert.True(result.Success, string.Join("; ", result.Errors.Select(e => e.Message)));
+
+        Assert.Equal(new byte[] { 0xA9, 0xC1, 0xA9, 0xC1 }, CodeOf(result));
+    }
+
+    [Fact]
+    public void Assemble_LowByteOfUndefinedSymbol_FailsNamingIt()
+    {
+        var result = new Asm6502Assembler().Assemble("* = $0360\n lda #<UNDEFINED");
+
+        Assert.False(result.Success);
+        Assert.Contains(result.Errors, e => e.Message.Contains("UNDEFINED"));
+    }
+
+    [Fact]
+    public void Assemble_ByteLowAndHighOfLiteral()
+    {
+        Assert.Equal(new byte[] { 0x34, 0xC0 }, CodeOf(AssembleAt0360(".byte <$C034,>$C034")));
+    }
+
+    [Fact]
+    public void Assemble_ByteHighOfParenthesizedExpression()
+    {
+        var result = new Asm6502Assembler().Assemble("* = $0360\nSTART = $C0FE\n.byte >(START+3),<(START+3)");
+        Assert.True(result.Success, string.Join("; ", result.Errors.Select(e => e.Message)));
+
+        Assert.Equal(new byte[] { 0xC1, 0x01 }, CodeOf(result));
+    }
+
+    [Fact]
+    public void Assemble_WordLowAndHighByte()
+    {
+        var result = new Asm6502Assembler().Assemble("* = $0360\n.word >$C034,<TABLE\nTABLE: rts");
+        Assert.True(result.Success, string.Join("; ", result.Errors.Select(e => e.Message)));
+
+        // TABLE is at $0364, after the two words.
+        Assert.Equal(new byte[] { 0xC0, 0x00, 0x64, 0x00, 0x60 }, CodeOf(result));
+    }
+
+    [Fact]
+    public void Assemble_NonImmediateLowByteOfLiteral_IsZeroPage()
+    {
+        // The result is below $100, so the 4 hex digits no longer ask for absolute.
+        Assert.Equal(new byte[] { 0xA5, 0x95 }, CodeOf(AssembleAt0360("lda <$C095")));
+    }
+
+    [Fact]
+    public void Assemble_NonImmediateHighByteOfConstant_IsZeroPage()
+    {
+        var result = AssembleWithMsgptrAtC000("VEC = $C0FE\n lda >VEC\n sta (<VEC),y");
+
+        Assert.Equal(new byte[] { 0xA5, 0xC0, 0x91, 0xFE }, CodeOf(result));
+    }
+
+    [Fact]
+    public void Assemble_NonImmediateLowByteOfForwardLabel_StaysAbsolute()
+    {
+        // A label's value isn't known when sizes are fixed, so it's absolute, as for any label;
+        // the operand still holds just the low byte.
+        var result = AssembleAt0360("lda <LATER\n rts\nLATER: rts");
+
+        Assert.Equal(new byte[] { 0xAD, 0x64, 0x00, 0x60, 0x60 }, CodeOf(result));
+        Assert.Equal(0x0364, result.Labels["LATER"]);
+    }
+
+    #endregion
+
     #region Private Methods
 
     // Assembles at "* = $0360", failing with the errors if it doesn't assemble.

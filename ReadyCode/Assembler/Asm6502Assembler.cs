@@ -216,7 +216,7 @@ public class Asm6502Assembler
                             continue;
                         }
 
-                        codeBytes[dataStart + entry.Index] = (byte)(entry.Part == AsmBytePart.High ? symbolValue >> 8 : symbolValue & 0xFF);
+                        codeBytes[dataStart + entry.Index] = (byte)AsmLineParser.ApplyBytePart(symbolValue, entry.Part);
                     }
                 }
                 else
@@ -228,6 +228,7 @@ public class Asm6502Assembler
                             errors.Add(new AssemblyError(line.LineNumber, wordError!));
                             continue;
                         }
+                        wordValue = AsmLineParser.ApplyBytePart(wordValue, entry.Part);
 
                         if (wordValue is < 0 or > 0xFFFF)
                         {
@@ -393,7 +394,7 @@ public class Asm6502Assembler
                 // forced absolute.
                 bool isDeferredLabel = line.SymbolName != null && !constants.ContainsKey(line.SymbolName);
                 int? effectiveValue = line.SymbolName != null && constants.TryGetValue(line.SymbolName, out int constValue)
-                    ? constValue + line.SymbolOffset
+                    ? AsmLineParser.ApplyBytePart(constValue + line.SymbolOffset, line.OperandPart)
                     : line.NumericValue;
 
                 if (line.SizeOverride == AddressSizeOverride.Absolute)
@@ -482,6 +483,7 @@ public class Asm6502Assembler
                     errors.Add(new AssemblyError(line.LineNumber, targetError!));
                     return;
                 }
+                target = AsmLineParser.ApplyBytePart(target, line.OperandPart);
 
                 int offset = target - (lineAddress + 2);
                 if (offset is < -128 or > 127)
@@ -530,6 +532,7 @@ public class Asm6502Assembler
                     errors.Add(new AssemblyError(line.LineNumber, byteError!));
                     return;
                 }
+                byteValue = AsmLineParser.ApplyBytePart(byteValue, line.OperandPart);
 
                 if (byteValue is < 0 or > 0xFF)
                 {
@@ -549,6 +552,7 @@ public class Asm6502Assembler
                     errors.Add(new AssemblyError(line.LineNumber, wordError!));
                     return;
                 }
+                wordValue = AsmLineParser.ApplyBytePart(wordValue, line.OperandPart);
 
                 if (wordValue is < 0 or > 0xFFFF)
                 {

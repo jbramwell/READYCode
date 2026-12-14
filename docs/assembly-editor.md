@@ -57,6 +57,8 @@ Labels are declared with a trailing colon (`label:`) and are case-sensitive, alo
 
 Because a mistyped mnemonic in column 1 (`RST` for `RTS`) becomes a label, the editor warns about any label written without a colon that nothing refers to. The warning appears as a yellow squiggle and in the Errors panel's **Warnings**, and doesn't stop the program assembling. Labels with a colon aren't warned about, since an unused one such as an entry point is usually deliberate.
 
+`<` takes the low byte of a value and `>` the high byte, in instruction operands (`lda #<MSG`, `ldx #>MSG`, `lda (<PTR),y`) and in `.byte` / `.word` data. The operator applies to the whole expression after it: `>START+3` is the high byte of `START+3`, and `>(START+3)` means the same. The result is always below `$100`, so `lda <$C095` uses zero page; an operand that names a label stays absolute, as label operands always do.
+
 A constant's value is usually a plain number, and like labels, those can be declared anywhere in the file regardless of where they're used. A constant's value can also be `*` (the current address at that point in the file) or another label/constant, optionally with an offset (e.g. `data+15`, or `size = * - start` to compute a data block's byte count) - but a constant defined this way can only reference a symbol that appears *earlier* in the file, since its value depends on where assembly has reached rather than being a fixed number.
 
 `*` can also be used as an ordinary operand, standing for the address of the instruction or `.word` entry it appears on - `JMP *` (jump to itself) is a common way to halt.
