@@ -592,6 +592,7 @@ public partial class MainWindow : Window
             ViewModel.Settings.LeftPanelWidth = LeftPanelCol.Width.Value;
         if (RightPanelCol.Width.Value > 0)
             ViewModel.Settings.RightPanelWidth = RightPanelCol.Width.Value;
+        SaveGitGraphLayout();
 
         ViewModel.Settings.IsMainWindowMaximized = WindowState == WindowState.Maximized;
 

@@ -44,7 +44,9 @@ public partial class MainWindow
     private bool _gitGraphCollapsed;
     private bool _gitGraphStale;
     private int _gitGraphVersion;
-    private GridLength _gitGraphExpandedHeight = new(1, GridUnitType.Star);
+
+    // The share of the height (below the commit box) the Graph takes while expanded.
+    private double _gitGraphHeightShare = 0.5;
 
     #endregion
 
@@ -53,14 +55,43 @@ public partial class MainWindow
     private void InitializeGitGraph()
     {
         GitGraphList.ItemsSource = _gitGraphItems;
+
+        // As the Graph was left last time: its height, and whether it was collapsed.
+        _gitGraphHeightShare = Math.Clamp(ViewModel.Settings.GitGraphHeightShare, 0.1, 0.9);
+        SetGitGraphCollapsed(ViewModel.Settings.GitGraphCollapsed);
     }
 
-    // Another repository (or none): back to Auto, since a chosen branch belonged to the old one.
-    private void ResetGitGraphScope()
+    // When a repository opens: the scope chosen last time. A chosen branch belongs to one
+    // repository, so another repository (or none) shows Auto.
+    private void ApplySavedGitGraphScope(GitRepository? repository)
     {
-        _gitGraphScope = GitGraphScope.Auto;
-        _gitGraphBranch = null;
+        var settings = ViewModel.Settings;
+        (_gitGraphScope, _gitGraphBranch) = settings.GitGraphScope switch
+        {
+            "All" => (GitGraphScope.All, null),
+            "Branch" when repository != null && settings.GitGraphBranch.Length > 0
+                && string.Equals(settings.GitGraphBranchRepository, repository.Root, StringComparison.OrdinalIgnoreCase)
+                => (GitGraphScope.Branch, settings.GitGraphBranch),
+            _ => (GitGraphScope.Auto, (string?)null),
+        };
         UpdateGitGraphScopeText();
+    }
+
+    // Remembers the Graph's height for next time - called as the window closes.
+    private void SaveGitGraphLayout()
+    {
+        if (!_gitGraphCollapsed) MeasureGitGraphHeightShare();
+        ViewModel.Settings.GitGraphHeightShare = _gitGraphHeightShare;
+        ViewModel.Settings.GitGraphCollapsed = _gitGraphCollapsed;
+    }
+
+    // Reads the share of the height the expanded Graph has, as the splitter left it. Only while
+    // the panel is showing - a hidden one has no height to measure.
+    private void MeasureGitGraphHeightShare()
+    {
+        double changes = GitChangesRowDefinition.ActualHeight, graph = GitGraphRowDefinition.ActualHeight;
+        if (changes + graph > 0)
+            _gitGraphHeightShare = Math.Clamp(graph / (changes + graph), 0.1, 0.9);
     }
 
     #endregion
@@ -129,6 +160,14 @@ public partial class MainWindow
             error = $"Couldn't read the history: {FirstLine(ex.Message)}";
         }
         if (version != _gitGraphVersion || repository != _gitRepository) return;
+
+        // A branch chosen earlier (perhaps in another session) that's since been deleted or renamed.
+        if (error != null && reset && _gitGraphScope == GitGraphScope.Branch)
+        {
+            ViewModel.SetStatus($"The Graph couldn't show \"{_gitGraphBranch}\", so it's showing the current branch instead. {error}", StatusType.Warning);
+            SetGitGraphScope(GitGraphScope.Auto, null);
+            return;
+        }
 
         if (branches != null)
             _gitGraphLocalBranches = branches.Where(b => !b.IsRemote).Select(b => b.Name).ToHashSet(StringComparer.Ordinal);
@@ -323,6 +362,13 @@ public partial class MainWindow
         _gitGraphBranch = branch;
         _gitGraphExpanded.Clear();
         UpdateGitGraphScopeText();
+
+        var settings = ViewModel.Settings;
+        settings.GitGraphScope = scope.ToString();
+        settings.GitGraphBranch = branch ?? string.Empty;
+        settings.GitGraphBranchRepository = scope == GitGraphScope.Branch ? _gitRepository?.Root ?? string.Empty : string.Empty;
+        settings.Save();
+
         _gitGraphSignature = null;
         RequestGitRefresh();
     }
@@ -355,22 +401,32 @@ public partial class MainWindow
 
     private void GitGraphHeader_Click(object sender, RoutedEventArgs e)
     {
-        _gitGraphCollapsed = !_gitGraphCollapsed;
-        GitGraphChevron.Text = _gitGraphCollapsed ? "" : "";
-        GitGraphList.Visibility = _gitGraphCollapsed ? Visibility.Collapsed : Visibility.Visible;
-        GitGraphToolbar.Visibility = _gitGraphCollapsed ? Visibility.Collapsed : Visibility.Visible;
-        GitGraphSplitter.Visibility = _gitGraphCollapsed ? Visibility.Collapsed : Visibility.Visible;
+        if (!_gitGraphCollapsed) MeasureGitGraphHeightShare();
+        SetGitGraphCollapsed(!_gitGraphCollapsed);
+        ViewModel.Settings.GitGraphCollapsed = _gitGraphCollapsed;
+        ViewModel.Settings.Save();
+        if (!_gitGraphCollapsed && _gitGraphStale) ReloadGitGraph();
+    }
 
-        if (_gitGraphCollapsed)
+    // Collapsed, the Graph is just its heading at the bottom; expanded, it shares the height
+    // with the changes above it as the splitter last left it.
+    private void SetGitGraphCollapsed(bool collapsed)
+    {
+        _gitGraphCollapsed = collapsed;
+        GitGraphChevron.Text = collapsed ? "" : "";   // chevron right / down
+        GitGraphList.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
+        GitGraphToolbar.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
+        GitGraphSplitter.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
+
+        if (collapsed)
         {
-            _gitGraphExpandedHeight = GitGraphRowDefinition.Height;
             GitGraphRowDefinition.Height = GridLength.Auto;
             GitChangesRowDefinition.Height = new GridLength(1, GridUnitType.Star);
         }
         else
         {
-            GitGraphRowDefinition.Height = _gitGraphExpandedHeight;
-            if (_gitGraphStale) ReloadGitGraph();
+            GitChangesRowDefinition.Height = new GridLength(1 - _gitGraphHeightShare, GridUnitType.Star);
+            GitGraphRowDefinition.Height = new GridLength(_gitGraphHeightShare, GridUnitType.Star);
         }
     }
 

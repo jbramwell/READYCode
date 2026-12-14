@@ -312,6 +312,33 @@ public class AppSettings
     public bool GitShowGutterChanges { get; set; } = true;
 
     /// <summary>
+    /// Which commits the Source Control Graph shows: "Auto" (the current branch and its
+    /// upstream), "All" (every branch) or "Branch" (<see cref="GitGraphBranch"/>).
+    /// </summary>
+    public string GitGraphScope { get; set; } = "Auto";
+
+    /// <summary>
+    /// The branch the Graph shows when <see cref="GitGraphScope"/> is "Branch".
+    /// </summary>
+    public string GitGraphBranch { get; set; } = "";
+
+    /// <summary>
+    /// The repository <see cref="GitGraphBranch"/> belongs to: another repository shows Auto.
+    /// </summary>
+    public string GitGraphBranchRepository { get; set; } = "";
+
+    /// <summary>
+    /// Whether the Graph section of the Source Control panel is collapsed.
+    /// </summary>
+    public bool GitGraphCollapsed { get; set; }
+
+    /// <summary>
+    /// The share of the Source Control panel's height (below the commit box) the Graph takes,
+    /// from 0 to 1, as last set with the splitter above it.
+    /// </summary>
+    public double GitGraphHeightShare { get; set; } = 0.5;
+
+    /// <summary>
     /// When true, the Explorer doesn't show ".git" folders (Git's own storage, which editing by
     /// hand can damage). Applies whether or not source control is turned on.
     /// </summary>

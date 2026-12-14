@@ -243,7 +243,7 @@ public partial class MainWindow
     {
         _gitRepository = repository;
         _gitStashFiles.Clear();
-        ResetGitGraphScope();
+        ApplySavedGitGraphScope(repository);
         ViewModel.IsGitRepository = repository != null;
         _gitMonitor?.Watch(repository?.Root, repository?.GitDirectory);
 

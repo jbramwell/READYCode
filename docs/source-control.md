@@ -211,7 +211,7 @@ The buttons on the Graph heading:
 | Fetch, Pull, Push | The same as in the Git menu. See [Pushing, pulling and syncing](#pushing-pulling-and-syncing) |
 | Refresh | Reads the graph again |
 
-The graph updates by itself after you commit, switch branches, pull, push or fetch. Click the **Graph** heading to collapse or expand the section, and drag the bar above it to share the panel's height between the changes and the graph.
+The graph updates by itself after you commit, switch branches, pull, push or fetch. Click the **Graph** heading to collapse or expand the section, and drag the bar above it to share the panel's height between the changes and the graph. READYCode remembers the branch choice, whether the section is collapsed, and its height for next time. A branch you chose is remembered for its own repository; other repositories show **Auto**.
 
 ## Cloning a repository
 
