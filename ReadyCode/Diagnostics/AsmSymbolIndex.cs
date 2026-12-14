@@ -86,6 +86,11 @@ public static class AsmSymbolIndex
                 foreach (var entry in line.WordData)
                     if (entry.SymbolName != null && entry.SymbolName != "*")
                         occurrences.Add(new AsmSymbolOccurrence(entry.SymbolName, line.LineNumber, AsmSymbolKind.Reference));
+
+            if (line.ByteSymbols != null)
+                foreach (var entry in line.ByteSymbols)
+                    if (entry.SymbolName != "*")
+                        occurrences.Add(new AsmSymbolOccurrence(entry.SymbolName, line.LineNumber, AsmSymbolKind.Reference));
         }
 
         return occurrences;

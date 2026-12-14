@@ -42,8 +42,9 @@ The assembler reports an error if the instruction has no form of that size (for 
 A small set of directives is supported:
 
 - `.org` (or `* = value`, an accepted alias for sources ported from other assemblers) sets the assembly origin (the memory address the code will load at). If used, it must be the first thing in the file.
-- `.byte` / `.text` embeds literal bytes, including quoted strings.
-- `.word` embeds 16-bit values, either literal or symbolic.
+- `.byte` / `.text` embeds bytes: numbers, quoted strings, and constants or labels (with an optional `+N`). A symbol's value must fit in a byte; `<NAME` and `>NAME` take the low and high byte of a 16-bit value such as an address.
+- `.word` embeds 16-bit values, either literal or symbolic, each low byte first.
+- A label on a `.byte`, `.text` or `.word` line, such as `WIDTH: .byte 40`, names the address where the data starts, just like a label on an instruction. Values out of range (`.byte` 0-255, `.word` 0-65535) are errors.
 - `NAME = value` (or `.label NAME = value`, an accepted alias for sources ported from KickAssembler) declares a named constant.
 - `.encoding "mode"` sets how quoted strings in `.byte` / `.text` are converted to bytes, from that point in the file onward until the next `.encoding` directive. Supported modes: `ascii` (the default - plain ASCII codes), `petscii_upper` / `petscii_mixed` (PETSCII codes, matching the C64's uppercase-only or upper/lowercase charset), and `screencode_upper` / `screencode_mixed` (the equivalent screen codes, for POKEing text directly into screen memory).
 

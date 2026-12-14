@@ -573,10 +573,13 @@ public class Asm6502AssemblerTests
     [Fact]
     public void Assemble_InvalidByteValueFails()
     {
-        var result = new Asm6502Assembler().Assemble(".byte $100");
+        var tooBig = new Asm6502Assembler().Assemble(".byte $100");
+        var notANumber = new Asm6502Assembler().Assemble(".byte $XY");
 
-        Assert.False(result.Success);
-        Assert.Contains(result.Errors, e => e.Message.Contains("Invalid .byte value"));
+        Assert.False(tooBig.Success);
+        Assert.Contains(tooBig.Errors, e => e.Message.Contains("out of range"));
+        Assert.False(notANumber.Success);
+        Assert.Contains(notANumber.Errors, e => e.Message.Contains("Invalid .byte value"));
     }
 
     [Fact]
@@ -1256,9 +1259,149 @@ public class Asm6502AssemblerTests
         Assert.Equal(0xEA, code[result.Labels["next"] - 0x080E]);
     }
 
+    // ── Labels on data lines (.byte / .word) ────────────────────────────────────
+
+    [Fact]
+    public void Assemble_LabelOnByteLine_IsTheDataAddress_NotItsValue()
+    {
+        var result = AssembleAt0360("WIDTH: .byte 40\ncpy WIDTH");
+
+        Assert.Equal(0x0360, result.Labels["WIDTH"]);
+        Assert.Equal(new byte[] { 0x28, 0xCC, 0x60, 0x03 }, CodeOf(result));
+    }
+
+    [Fact]
+    public void Assemble_LabelOnWordLine_IsTheDataAddress_AndTheWordIsLowByteFirst()
+    {
+        var result = AssembleAt0360("OLDIRQ:  .word $EA31\njmp (OLDIRQ)");
+
+        Assert.Equal(0x0360, result.Labels["OLDIRQ"]);
+        Assert.Equal(new byte[] { 0x31, 0xEA, 0x6C, 0x60, 0x03 }, CodeOf(result));
+    }
+
+    [Fact]
+    public void Assemble_ByteList_EmitsEachValue_AndAdvancesByItsCount()
+    {
+        var result = AssembleAt0360(".byte 1,2,3\nNEXT: nop");
+
+        Assert.Equal(0x0363, result.Labels["NEXT"]);
+        Assert.Equal(new byte[] { 0x01, 0x02, 0x03, 0xEA }, CodeOf(result));
+    }
+
+    [Fact]
+    public void Assemble_WordList_EmitsEachValueLowByteFirst_AndAdvancesByTwoEach()
+    {
+        var result = AssembleAt0360(".word $1234,$5678\nNEXT: nop");
+
+        Assert.Equal(0x0364, result.Labels["NEXT"]);
+        Assert.Equal(new byte[] { 0x34, 0x12, 0x78, 0x56, 0xEA }, CodeOf(result));
+    }
+
+    [Fact]
+    public void Assemble_LabelsOnConsecutiveDataLines_EachGetTheirOwnAddress()
+    {
+        var result = AssembleAt0360("WIDTH: .byte 40\nOLDIRQ: .word $EA31\nCOLORS: .byte 1, 2\nEND: rts");
+
+        Assert.Equal(0x0360, result.Labels["WIDTH"]);
+        Assert.Equal(0x0361, result.Labels["OLDIRQ"]);
+        Assert.Equal(0x0363, result.Labels["COLORS"]);
+        Assert.Equal(0x0365, result.Labels["END"]);
+    }
+
+    [Theory]
+    [InlineData(".byte 256", ".byte value 256 is out of range (0-255)")]
+    [InlineData(".byte 1, $100", ".byte value $100 is out of range (0-255)")]
+    [InlineData(".word 65536", ".word value 65536 is out of range (0-65535)")]
+    [InlineData(".word $1234, $10000", ".word value $10000 is out of range (0-65535)")]
+    public void Assemble_DataValueOutOfRange_ReportsTheLineAndValue(string data, string expectedMessage)
+    {
+        var result = new Asm6502Assembler().Assemble("* = $0360\nnop\n" + data);
+
+        Assert.False(result.Success);
+        Assert.Contains(result.Errors, e => e.LineNumber == 3 && e.Message == expectedMessage + ".");
+    }
+
+    // Out-of-range literals are caught while parsing, so they're reported alongside other
+    // errors instead of only once everything else assembles.
+    [Fact]
+    public void Assemble_WordValueOutOfRange_IsReportedEvenWhenAnotherLineHasAnError()
+    {
+        var result = new Asm6502Assembler().Assemble("* = $0360\nfoo\n.word 65536");
+
+        Assert.Contains(result.Errors, e => e.LineNumber == 2);
+        Assert.Contains(result.Errors, e => e.LineNumber == 3 && e.Message.Contains("65536"));
+    }
+
+    // ── Symbols in .byte ───────────────────────────────────────────────────────
+
+    // The pattern from a real program: forcing absolute instructions by writing their bytes,
+    // with the operand's low byte taken from a constant.
+    [Fact]
+    public void Assemble_ByteData_AcceptsConstants_WithAnOffset()
+    {
+        var result = AssembleAt0360(
+            "MSGPTR = $FB\nINSTALL: .byte $8D,MSGPTR,$00   ; sta $00FB\n         .byte $8E,MSGPTR+1,$00 ; stx $00FC");
+
+        Assert.Equal(0x0360, result.Labels["INSTALL"]);
+        Assert.Equal(new byte[] { 0x8D, 0xFB, 0x00, 0x8E, 0xFC, 0x00 }, CodeOf(result));
+    }
+
+    [Fact]
+    public void Assemble_ByteData_TakesTheLowOrHighByteOfALabel_DefinedLaterToo()
+    {
+        var result = AssembleAt0360(".byte <IRQ, >IRQ, <$1234, >$1234\nIRQ: rti");
+
+        Assert.Equal(new byte[] { 0x64, 0x03, 0x34, 0x12, 0x40 }, CodeOf(result));
+    }
+
+    [Fact]
+    public void Assemble_ByteData_CurrentAddressIsThatEntrysOwnAddress()
+    {
+        var result = new Asm6502Assembler().Assemble("* = $0010\n.byte 0, *, *+1");
+
+        Assert.True(result.Success, string.Join("; ", result.Errors.Select(e => e.Message)));
+        Assert.Equal(new byte[] { 0x00, 0x11, 0x13 }, CodeOf(result));
+    }
+
+    [Theory]
+    [InlineData("IRQ: rti\n.byte IRQ", "doesn't fit a byte")]
+    [InlineData(".byte MISSING", "MISSING")]
+    [InlineData("BIG = $1234\n.byte BIG", "Use <BIG or >BIG")]
+    public void Assemble_ByteData_ReportsSymbolsThatDontFit(string source, string expectedMessage)
+    {
+        var result = new Asm6502Assembler().Assemble("* = $0360\n" + source);
+
+        Assert.False(result.Success);
+        Assert.Contains(result.Errors, e => e.Message.Contains(expectedMessage, StringComparison.Ordinal));
+    }
+
+    // A label on a line with a bad value still exists, so code using it gets no extra
+    // "Undefined" errors on top of the real one.
+    [Fact]
+    public void Assemble_LabelOnDataLineWithAnError_IsStillDefined()
+    {
+        var result = new Asm6502Assembler().Assemble("* = $0360\nWIDTH: .byte 256\ncpy WIDTH");
+
+        Assert.Equal(0x0360, result.Labels["WIDTH"]);
+        var error = Assert.Single(result.Errors);
+        Assert.Equal(2, error.LineNumber);
+    }
+
     #endregion
 
     #region Private Methods
+
+    // Assembles at "* = $0360", failing with the errors if it doesn't assemble.
+    private static AssemblyResult AssembleAt0360(string source)
+    {
+        var result = new Asm6502Assembler().Assemble("* = $0360\n" + source);
+        Assert.True(result.Success, string.Join("; ", result.Errors.Select(e => $"L{e.LineNumber}: {e.Message}")));
+        Assert.Equal(new byte[] { 0x60, 0x03 }, result.PrgBytes![..2]);
+        return result;
+    }
+
+    // The bytes after a "* =" program's 2-byte load address.
+    private static byte[] CodeOf(AssemblyResult result) => result.PrgBytes![2..];
 
     // Assembles source expected to succeed and returns just the machine-code portion (the
     // 15-byte BASIC loader stub stripped off), so tests can assert on the assembled bytes alone.

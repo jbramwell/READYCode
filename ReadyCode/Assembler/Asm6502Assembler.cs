@@ -119,18 +119,21 @@ public class Asm6502Assembler
         ushort address = origin;
         foreach (var line in parsedLines)
         {
-            if (line.Error != null)
-            {
-                errors.Add(new AssemblyError(line.LineNumber, line.Error));
-                continue;
-            }
-
+            // A label gets the current address - on an instruction, a ".byte"/".word" data line
+            // or a line of its own alike. It's recorded even when the rest of the line has an
+            // error, so references to it don't add misleading "Undefined" errors of their own.
             if (line.Label != null)
             {
                 if (constants.ContainsKey(line.Label))
                     errors.Add(new AssemblyError(line.LineNumber, $"\"{line.Label}\" is already defined as a constant."));
                 else if (!labelAddresses.TryAdd(line.Label, address))
                     errors.Add(new AssemblyError(line.LineNumber, $"Duplicate label \"{line.Label}\"."));
+            }
+
+            if (line.Error != null)
+            {
+                errors.Add(new AssemblyError(line.LineNumber, line.Error));
+                continue;
             }
 
             // A "*"/symbol-referencing constant (see the pass-0 comment above) - resolved now,
@@ -187,7 +190,33 @@ public class Asm6502Assembler
             {
                 if (line.ByteData != null)
                 {
+                    int dataStart = codeBytes.Count;
                     codeBytes.AddRange(line.ByteData);
+
+                    // Fill in the entries that name a symbol, now every label's address is known.
+                    // "*" is the address of the entry itself, as it is in ".word".
+                    foreach (var entry in line.ByteSymbols ?? [])
+                    {
+                        if (!TryResolveValue(entry.SymbolName, null, entry.SymbolOffset, (ushort)(lineAddress + entry.Index), constants, labelAddresses, out int symbolValue, out string? symbolError))
+                        {
+                            errors.Add(new AssemblyError(line.LineNumber, symbolError!));
+                            continue;
+                        }
+
+                        if (entry.Part == AsmBytePart.Whole && symbolValue is < 0 or > 0xFF)
+                        {
+                            errors.Add(new AssemblyError(line.LineNumber,
+                                $".byte value {entry.Text} is {symbolValue} (${symbolValue:X}), which doesn't fit a byte (0-255). Use <{entry.Text} or >{entry.Text} for its low or high byte."));
+                            continue;
+                        }
+                        if (symbolValue is < 0 or > 0xFFFF)
+                        {
+                            errors.Add(new AssemblyError(line.LineNumber, $".byte value {entry.Text} is {symbolValue}, which doesn't fit 16 bits (0-65535)."));
+                            continue;
+                        }
+
+                        codeBytes[dataStart + entry.Index] = (byte)(entry.Part == AsmBytePart.High ? symbolValue >> 8 : symbolValue & 0xFF);
+                    }
                 }
                 else
                 {

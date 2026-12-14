@@ -24,6 +24,16 @@ public class AsmSymbolIndexTests
     }
 
     [Fact]
+    public void Analyze_FindsReferencesInByteData()
+    {
+        var occurrences = AsmSymbolIndex.Analyze("MSGPTR = $FB\n.byte $8D, MSGPTR+1, <irq, *\nirq: rti");
+
+        Assert.Contains(occurrences, o => o.Name == "MSGPTR" && o.LineNumber == 2 && o.Kind == AsmSymbolKind.Reference);
+        Assert.Contains(occurrences, o => o.Name == "irq" && o.LineNumber == 2 && o.Kind == AsmSymbolKind.Reference);
+        Assert.DoesNotContain(occurrences, o => o.Name == "*");
+    }
+
+    [Fact]
     public void Analyze_FindsConstantDefinition()
     {
         var occurrences = AsmSymbolIndex.Analyze("chrout = $ffd2");
