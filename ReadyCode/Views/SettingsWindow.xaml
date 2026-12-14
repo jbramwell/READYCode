@@ -7,7 +7,7 @@
         Title="Settings"
         MinWidth="620"
         MinHeight="420"
-        ResizeMode="NoResize"
+        ResizeMode="CanResizeWithGrip"
         WindowStyle="ThreeDBorderWindow"
         AllowsTransparency="False"
         Background="Transparent"
@@ -399,7 +399,9 @@
                         Background="{DynamicResource ThemeSettingsDivider}"/>
 
                 <!-- ── Right settings panels ── -->
-                <ScrollViewer Grid.Column="2"
+                <ScrollViewer x:Name="SettingsPanelScroller"
+                              Grid.Column="2"
+                              SizeChanged="SettingsPanelScroller_SizeChanged"
                               Background="{DynamicResource ThemeSettingsContentBg}"
                               VerticalScrollBarVisibility="Auto"
                               HorizontalScrollBarVisibility="Disabled">
@@ -979,6 +981,8 @@
                         <!-- ── Application > Keyboard Shortcuts ── -->
                         <StackPanel x:Name="PanelKeyboardShortcuts"
                                     Margin="24,20,24,20"
+                                    IsVisibleChanged="PanelKeyboardShortcuts_IsVisibleChanged"
+                                    SizeChanged="PanelKeyboardShortcuts_SizeChanged"
                                     Visibility="Collapsed"
                                     DataContext="{Binding KeyboardShortcuts}">
 

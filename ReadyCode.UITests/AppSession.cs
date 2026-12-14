@@ -283,6 +283,11 @@ public sealed class AppSession : IDisposable
 
     private void EnsureForeground()
     {
+        // Already in front - possibly one of the app's own dialogs, such as Settings. Leave it
+        // there: switching to the main window would take the keys away from the dialog.
+        if (IsAppInForeground())
+            return;
+
         IntPtr hwnd = _process.MainWindowHandle;
         for (int attempt = 0; attempt < 5; attempt++)
         {

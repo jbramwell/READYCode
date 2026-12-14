@@ -47,8 +47,11 @@ public partial class SettingsWindow : Window
 
         InitializeComponent();
 
-        Width  = settings.SettingsWindowWidth;
-        Height = settings.SettingsWindowHeight;
+        // The window can be resized, so a saved size could be larger than the screen it opens
+        // on now. Keep it within the work area and no smaller than the minimum size.
+        Rect workArea = SystemParameters.WorkArea;
+        Width  = Math.Clamp(settings.SettingsWindowWidth,  MinWidth,  Math.Max(MinWidth,  workArea.Width));
+        Height = Math.Clamp(settings.SettingsWindowHeight, MinHeight, Math.Max(MinHeight, workArea.Height));
 
         ViewModel = new SettingsViewModel(settings, fixedShortcuts);
         DataContext = ViewModel;
@@ -96,6 +99,44 @@ public partial class SettingsWindow : Window
     }
 
     private void CloseButton_Click(object sender, RoutedEventArgs e) => Close();
+
+    // ── Resizing ─────────────────────────────────────────────────────────────
+
+    // The smallest height the shortcut list shrinks to; below that the page scrolls instead.
+    private const double MinShortcutListHeight = 160;
+
+    private void SettingsPanelScroller_SizeChanged(object sender, SizeChangedEventArgs e) =>
+        FitShortcutListToWindow();
+
+    private void PanelKeyboardShortcuts_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (PanelKeyboardShortcuts.IsVisible)
+            Dispatcher.BeginInvoke(FitShortcutListToWindow, System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
+    // The page's height also changes on its own: when the list's new height hides or shows the
+    // page's scroll bar, the descriptions wrap differently. Fit again once that layout is done.
+    private void PanelKeyboardShortcuts_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (e.HeightChanged)
+            Dispatcher.BeginInvoke(FitShortcutListToWindow, System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
+    // Grows or shrinks the shortcut list so the Keyboard Shortcuts page fills the height of the
+    // window, giving the list the room a resize adds.
+    private void FitShortcutListToWindow()
+    {
+        if (!PanelKeyboardShortcuts.IsVisible)
+            return;
+
+        PanelKeyboardShortcuts.UpdateLayout();
+        Thickness margin = PanelKeyboardShortcuts.Margin;
+        double pageHeight = PanelKeyboardShortcuts.ActualHeight + margin.Top + margin.Bottom;
+        double spare = SettingsPanelScroller.ViewportHeight - pageHeight;
+        double height = Math.Max(MinShortcutListHeight, Math.Floor(ShortcutList.ActualHeight + spare));
+        if (Math.Abs(height - ShortcutList.Height) >= 1)
+            ShortcutList.Height = height;
+    }
 
     // ── Tree navigation ──────────────────────────────────────────────────────
 
