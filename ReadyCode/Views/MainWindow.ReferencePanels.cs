@@ -20,7 +20,8 @@ public partial class MainWindow
     /// Populates the PETSCII Reference panel with one row per PETSCII code (0-255). Each row
     /// shows the code's glyph (or control-code chip) in the default "upper case/graphics"
     /// character set, the same code in the "lower/upper case" set (Lower Case Mode), and its
-    /// CHR$() value; clicking a row inserts the character.
+    /// CHR$() value; clicking a row inserts the character, and hovering shows the C64 keys that
+    /// type it.
     /// </summary>
     private void BuildPetsciiTable()
     {
@@ -207,7 +208,9 @@ public partial class MainWindow
                 BorderBrush = sepBrush,
                 BorderThickness = new Thickness(0, 0, 0, 1),
                 MinHeight = 24,
-                Child = grid
+                Child = grid,
+                // The keys that type this code, from the KERNAL's keyboard tables.
+                ToolTip = PetsciiKeyboardMap.GetTooltipText((byte)code)
             };
 
             if (upperCell != null)
