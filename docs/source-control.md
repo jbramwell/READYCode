@@ -212,6 +212,21 @@ Enter the repository's URL. On GitHub, it's under the green **Code** button. If 
 
 The clone runs in the background, with the status bar's sync arrows spinning and a **Cancel** button. A private repository on GitHub may show the Git Credential Manager's sign-in window. When the clone is done, READYCode opens the new folder. If a folder is already open, it asks first. If the clone fails or you cancel it, nothing is left behind.
 
+## GitHub
+
+For a repository on github.com, **Git > GitHub** opens GitHub's pages for it in your browser. READYCode works out the addresses from the repository's remote (the one your branch tracks, otherwise `origin`), so you don't need to sign in to anything. The commands are unavailable when the remote isn't on GitHub.
+
+| Command | What it does |
+| --- | --- |
+| Open Repository on GitHub | Opens the repository, showing your current branch if it's been pushed |
+| Open File on GitHub | Opens the active file on GitHub, with the selected lines (or the cursor's line) highlighted. If your branch hasn't been pushed yet, it shows the file on the default branch instead |
+| Copy Permalink | Copies a permanent link to the active file and lines at the current commit, which keeps pointing at the same code after the file changes. The link works once the commit is pushed |
+| View Pull Requests | Opens the repository's pull requests |
+| Create Pull Request | Pushes your branch, then opens GitHub's page for creating a pull request from it. As with **Commit & Create Pull Request**, it stops if you're on the default branch |
+| View Issues | Opens the repository's issues |
+
+**Open on GitHub** and **Copy GitHub Permalink** are also on the right-click menu of an editor tab. Tokenized `.prg` files are stored as binary, so GitHub can't show them as text; links to them don't highlight lines.
+
 ## The Git menu
 
 | Command | What it does |
@@ -221,6 +236,7 @@ The clone runs in the background, with the status bar's sync arrows spinning and
 | Stash | Stash all, staged or unstaged changes; apply or pop the latest stash; drop all stashes. See [Stashing](#stashing) |
 | Fetch, Pull, Push, Sync | See [Pushing, pulling and syncing](#pushing-pulling-and-syncing) |
 | New Branch..., Switch Branch..., Merge Branch..., Abort Merge, Manage Branches... | See [Branches](#branches) |
+| GitHub | Opens the repository, a file, pull requests or issues on GitHub, or copies a link to a file. See [GitHub](#github) |
 | Refresh | Re-reads the repository status |
 | Open in File Explorer | Opens the repository's top folder in Windows File Explorer |
 | Open in Terminal | Opens Windows Terminal (or Command Prompt) in the repository's top folder |

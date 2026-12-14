@@ -864,6 +864,21 @@ public sealed class GitRepository
     }
 
     /// <summary>
+    /// Gets the remote the current branch belongs to: the one its upstream is on, otherwise
+    /// <c>origin</c>, otherwise the only remote. Null when there's no remote, or several and the
+    /// branch tracks none of them.
+    /// </summary>
+    /// <param name="upstream">The branch's upstream, such as <c>origin/main</c>, or null.</param>
+    /// <param name="cancellationToken">Stops the command when cancelled.</param>
+    /// <exception cref="GitCommandException">Git couldn't list the remotes.</exception>
+    public async Task<string?> GetPreferredRemoteAsync(string? upstream, CancellationToken cancellationToken = default)
+    {
+        var remotes = await GetRemotesAsync(cancellationToken);
+        return remotes.FirstOrDefault(r => upstream?.StartsWith(r + "/", StringComparison.Ordinal) == true)
+            ?? (remotes.Contains("origin") ? "origin" : remotes.Count == 1 ? remotes[0] : null);
+    }
+
+    /// <summary>
     /// Gets a remote's URL, or null if there's no such remote.
     /// </summary>
     /// <param name="remote">The remote's name, such as <c>origin</c>.</param>

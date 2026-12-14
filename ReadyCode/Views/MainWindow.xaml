@@ -335,6 +335,13 @@
             <Separator/>
             <MenuItem Header="Copy Path"
                     Click="TabContextCopyPath_Click"/>
+            <Separator Tag="github"/>
+            <MenuItem Tag="github"
+                    Header="Open on GitHub"
+                    Click="TabContextOpenOnGitHub_Click"/>
+            <MenuItem Tag="github"
+                    Header="Copy GitHub Permalink"
+                    Click="TabContextCopyGitHubPermalink_Click"/>
         </ContextMenu>
 
         <!-- Context menu for the text editor -->
@@ -2489,6 +2496,22 @@
                         Command="{Binding GitAbortMergeCommand}"/>
                 <MenuItem Header="Manage _Branches..."
                         Command="{Binding GitManageBranchesCommand}"/>
+                <Separator/>
+                <MenuItem Header="Git_Hub">
+                    <MenuItem Header="Open _Repository on GitHub"
+                            Command="{Binding GitOpenRepositoryOnGitHubCommand}"/>
+                    <MenuItem Header="Open _File on GitHub"
+                            Command="{Binding GitOpenFileOnGitHubCommand}"/>
+                    <MenuItem Header="Copy _Permalink"
+                            Command="{Binding GitCopyGitHubPermalinkCommand}"/>
+                    <Separator/>
+                    <MenuItem Header="View Pull Re_quests"
+                            Command="{Binding GitViewPullRequestsCommand}"/>
+                    <MenuItem Header="_Create Pull Request"
+                            Command="{Binding GitCreatePullRequestCommand}"/>
+                    <MenuItem Header="View _Issues"
+                            Command="{Binding GitViewIssuesCommand}"/>
+                </MenuItem>
                 <Separator/>
                 <MenuItem Header="_Refresh"
                         Command="{Binding GitRefreshCommand}">

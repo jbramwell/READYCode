@@ -423,6 +423,7 @@ public partial class MainWindow
         ((MenuItem)menu.Items[1]).IsEnabled = ViewModel.OpenTabs.Count > 1;
         ((MenuItem)menu.Items[2]).IsEnabled = idx < ViewModel.OpenTabs.Count - 1;
         ((MenuItem)menu.Items[3]).IsEnabled = ViewModel.OpenTabs.Any(t => !t.IsModified);
+        UpdateTabContextGitHubItems(menu, tab);
     }
 
     private EditorTab? GetContextMenuTab(object sender)

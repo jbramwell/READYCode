@@ -150,6 +150,7 @@ public partial class MainWindow
         InitializeBranchCommands();
         InitializeCloneCommand();
         InitializeGitGraph();
+        InitializeGitHubCommands();
         InitializeGitGutter();
         InitializeAutoFetch();
 
@@ -346,6 +347,7 @@ public partial class MainWindow
             UpdateSyncButton(null);
             RefreshGitGutterBase();
             UpdateGitGraph(null);
+            UpdateGitHubRemote(null);
             return;
         }
 
@@ -386,6 +388,7 @@ public partial class MainWindow
         // Staging or committing changes Git's version of the open file.
         RefreshGitGutterBase();
         UpdateGitGraph(snapshot);
+        UpdateGitHubRemote(snapshot);
         CommandManager.InvalidateRequerySuggested();
     }
 
@@ -865,8 +868,7 @@ public partial class MainWindow
         {
             var branch = (await repo.GetStatusAsync()).Branch;
             var remotes = await repo.GetRemotesAsync();
-            string? remote = remotes.FirstOrDefault(r => branch.Upstream?.StartsWith(r + "/", StringComparison.Ordinal) == true)
-                ?? (remotes.Contains("origin") ? "origin" : remotes.Count == 1 ? remotes[0] : null);
+            string? remote = await repo.GetPreferredRemoteAsync(branch.Upstream);
             string? remoteUrl = remote != null ? await repo.GetRemoteUrlAsync(remote) : null;
 
             if (branch.Head is not { } head)
