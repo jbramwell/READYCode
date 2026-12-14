@@ -29,6 +29,16 @@ The built-in assembler supports the full standard 6502 instruction set, all 56 o
 
 A hex literal's digit count controls addressing mode as well as value: `$F0` (two digits) assembles to zero page addressing when the instruction supports it, while `$00F0` (four digits) forces absolute addressing even though the value is small enough to fit in zero page - useful when an operand needs to keep a specific instruction length or you simply want to be explicit about it.
 
+To choose the size whatever the operand is, including a label or constant, put an address size override just before it. Both 64tass and ca65 spellings work, in upper or lower case:
+
+| Override | Effect | Example |
+| --- | --- | --- |
+| `@w` or `a:` | Absolute (16-bit), even for a value below `$100` | `sta @w MSGPTR`, `sta a:MSGPTR` |
+| `@b` or `z:` | Zero page (8-bit). The value must fit in `$00`-`$FF` | `lda @b $10,x`, `lda z:$10` |
+| `@l` | 24-bit. Always an error, since the 6502 has no 24-bit addressing | |
+
+The assembler reports an error if the instruction has no form of that size (for example `jmp @b $10`, or `lda @b $10,y`, since only `LDX` and `STX` have zero page,Y), or if the override is used with an immediate, accumulator, indirect or branch operand. Without an override, the assembler chooses as described above. A label used with `@b` must have an address of `$FF` or less.
+
 A small set of directives is supported:
 
 - `.org` (or `* = value`, an accepted alias for sources ported from other assemblers) sets the assembly origin (the memory address the code will load at). If used, it must be the first thing in the file.

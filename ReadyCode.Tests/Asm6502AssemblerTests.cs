@@ -1176,6 +1176,86 @@ public class Asm6502AssemblerTests
         Assert.Equal("JMP", result.ParsedLines[2].Mnemonic);
     }
 
+    // ── Address size overrides (64tass @w/@b/@l, ca65 a:/z:) ──────────────────────
+
+    [Theory]
+    [InlineData("sta @w $FB",   new byte[] { 0x8D, 0xFB, 0x00 })]
+    [InlineData("sta $FB",      new byte[] { 0x85, 0xFB })]
+    [InlineData("stx @w $FC",   new byte[] { 0x8E, 0xFC, 0x00 })]
+    [InlineData("sta a:$FB",    new byte[] { 0x8D, 0xFB, 0x00 })]
+    [InlineData("lda @b $10",   new byte[] { 0xA5, 0x10 })]
+    [InlineData("lda z:$10",    new byte[] { 0xA5, 0x10 })]
+    [InlineData("lda @w $10,x", new byte[] { 0xBD, 0x10, 0x00 })]
+    [InlineData("ldx @b $10,y", new byte[] { 0xB6, 0x10 })]
+    [InlineData("STA @W $FB",   new byte[] { 0x8D, 0xFB, 0x00 })]
+    [InlineData("STA A:$FB",    new byte[] { 0x8D, 0xFB, 0x00 })]
+    [InlineData("sta @w$FB",    new byte[] { 0x8D, 0xFB, 0x00 })]
+    [InlineData("lda a:$10,y",  new byte[] { 0xB9, 0x10, 0x00 })]
+    [InlineData("lda @b $00F0", new byte[] { 0xA5, 0xF0 })]
+    public void Assemble_AddressSizeOverride_ForcesTheOperandSize(string source, byte[] expected)
+    {
+        Assert.Equal(expected, AssembleCode(source));
+    }
+
+    [Fact]
+    public void Assemble_AbsoluteOverride_OnAConstantThatFitsZeroPage()
+    {
+        Assert.Equal(new byte[] { 0x8D, 0xFB, 0x00 }, AssembleCode("MSGPTR = $FB\nsta @w MSGPTR"));
+    }
+
+    [Fact]
+    public void Assemble_ZeroPageOverride_OnALabel_UsesItsAddressInPass2()
+    {
+        var result = new Asm6502Assembler().Assemble(".org $0010\nlda @b data\nrts\ndata: .byte 1");
+
+        Assert.True(result.Success, string.Join("; ", result.Errors.Select(e => e.Message)));
+        Assert.Equal(new byte[] { 0x10, 0x00, 0xA5, 0x13, 0x60, 0x01 }, result.PrgBytes);
+    }
+
+    [Theory]
+    [InlineData("lda @b $1234", "doesn't fit zero page")]
+    [InlineData("jmp @b $10",   "JMP has no zero page form")]
+    [InlineData("jsr z:$10",    "JSR has no zero page form")]
+    [InlineData("lda @b $10,y", "LDA has no zero page,Y form")]
+    [InlineData("lda #@w 5",    "immediate")]
+    [InlineData("lda @w #5",    "immediate")]
+    [InlineData("lda @l $10",   "24-bit addressing is not supported on the 6502")]
+    [InlineData("asl @w a",     "accumulator")]
+    [InlineData("asl @w",       "must be followed by an address")]
+    [InlineData("jmp @w ($1234)", "indirect")]
+    [InlineData("lda @b ($10),y", "indirect")]
+    [InlineData("loop: bne @w loop", "branch")]
+    public void Assemble_AddressSizeOverride_ReportsMisuse(string source, string expectedMessage)
+    {
+        var result = new Asm6502Assembler().Assemble(source);
+
+        Assert.False(result.Success);
+        Assert.Contains(result.Errors, e => e.LineNumber == 1 && e.Message.Contains(expectedMessage, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Assemble_ZeroPageOverride_OnALabelAbove255_ReportsTheValueInPass2()
+    {
+        var result = new Asm6502Assembler().Assemble("lda @b data\nrts\ndata: .byte 1");
+
+        Assert.False(result.Success);
+        Assert.Contains(result.Errors, e => e.LineNumber == 1 && e.Message.Contains("does not fit an 8-bit operand"));
+    }
+
+    // The override fixes the instruction's size in pass 1, so a label after it gets the address
+    // the bytes actually land at - which pass 2 then uses for every reference to it.
+    [Fact]
+    public void Assemble_AddressSizeOverride_LabelsAfterItKeepTheSameAddressInBothPasses()
+    {
+        var result = new Asm6502Assembler().Assemble("sta @w $FB\nnext: nop\njmp next");
+
+        Assert.True(result.Success, string.Join("; ", result.Errors.Select(e => e.Message)));
+        Assert.Equal(0x080E + 3, result.Labels["next"]);
+        byte[] code = result.PrgBytes![15..];
+        Assert.Equal(new byte[] { 0x8D, 0xFB, 0x00, 0xEA, 0x4C, 0x11, 0x08 }, code);
+        Assert.Equal(0xEA, code[result.Labels["next"] - 0x080E]);
+    }
+
     #endregion
 
     #region Private Methods

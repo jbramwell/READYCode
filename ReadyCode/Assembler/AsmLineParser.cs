@@ -48,6 +48,25 @@ public enum OperandForm
 }
 
 /// <summary>
+/// An explicit operand size written just before an instruction's operand, overriding the
+/// assembler's own choice between zero-page and absolute addressing.
+/// </summary>
+public enum AddressSizeOverride
+{
+    /// <summary>No override: the assembler chooses (see Asm6502Assembler.TryResolveMode).</summary>
+    None,
+
+    /// <summary>Force the absolute (16-bit) form: 64tass "@w", ca65 "a:".</summary>
+    Absolute,
+
+    /// <summary>Force the zero-page (8-bit) form: 64tass "@b", ca65 "z:".</summary>
+    ZeroPage,
+
+    /// <summary>A 24-bit operand: 64tass "@l". The 6502 has none, so it's always an error.</summary>
+    Long,
+}
+
+/// <summary>
 /// A single resolved-or-symbolic entry in a ".word" directive's data list.
 /// </summary>
 /// <param name="NumericValue">The entry's numeric value, or null if it references a symbol.</param>
@@ -109,6 +128,13 @@ public sealed record AsmWordEntry(int? NumericValue, string? SymbolName, int Sym
 /// would shrink the instruction by a byte and desynchronize every address after it. Always false
 /// for a symbol reference, a non-hex literal, or outside an instruction operand.
 /// </param>
+/// <param name="SizeOverride">
+/// An explicit operand size written before an instruction's operand (e.g. the "@w" in
+/// "sta @w msgptr", or the "z:" in "lda z:$10"), or <see cref="AddressSizeOverride.None"/>.
+/// Only ever set on an <see cref="OperandForm.Address"/>/<see cref="OperandForm.AddressX"/>/
+/// <see cref="OperandForm.AddressY"/> line; the parser reports any other use as an error.
+/// </param>
+/// <param name="SizeOverrideText">The override as written (e.g. "@w", "a:"), for error messages; null without one.</param>
 public sealed record ParsedAsmLine(
     int LineNumber,
     string? Label,
@@ -125,7 +151,9 @@ public sealed record ParsedAsmLine(
     bool ConstantIsCurrentAddress = false,
     string? OffsetSymbolName = null,
     bool OffsetIsNegative = false,
-    bool OperandIsWideHexLiteral = false);
+    bool OperandIsWideHexLiteral = false,
+    AddressSizeOverride SizeOverride = AddressSizeOverride.None,
+    string? SizeOverrideText = null);
 
 /// <summary>
 /// Parses a single line of 6502 assembly source into its label, mnemonic, and operand shape.
@@ -148,6 +176,12 @@ public class AsmLineParser
     private static readonly Regex _indirectXPattern = new(@"^\((.+),\s*[Xx]\)$", RegexOptions.Compiled);
     private static readonly Regex _indirectAbsPattern = new(@"^\((.+)\)$", RegexOptions.Compiled);
     private static readonly Regex _indexedPattern = new(@"^(.+?)\s*,\s*([XxYy])$", RegexOptions.Compiled);
+
+    // An operand size override at the start of an operand: 64tass "@w"/"@b"/"@l" (followed by
+    // whitespace, or by something that can't continue an identifier, so "@bits" stays a
+    // malformed operand rather than "@b its"), or ca65 "a:"/"z:".
+    private static readonly Regex _sizeOverridePattern = new(
+        @"^(?:@(?<tass>[wbl])(?=[\s$%*(#<>0-9]|$)|(?<ca65>[az]):)\s*", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     // Set by an ".encoding" directive and applied to every ".byte"/".text" string literal from
     // that point in the source onward, until the next ".encoding" - the one piece of state this
@@ -337,6 +371,36 @@ public class AsmLineParser
         if (operand.Length == 0)
             return new ParsedAsmLine(lineNumber, label, mnemonic, OperandForm.None, null, null, null);
 
+        if (!TryStripSizeOverride(ref operand, out var sizeOverride, out string? overrideText))
+            return ParseOperand(lineNumber, label, mnemonic, operand);
+
+        string? overrideError = null;
+        ParsedAsmLine parsed = ParseOperand(lineNumber, label, mnemonic, operand);
+        if (sizeOverride == AddressSizeOverride.Long)
+            overrideError = "24-bit addressing is not supported on the 6502.";
+        else if (operand.Length == 0)
+            overrideError = $"\"{overrideText}\" must be followed by an address.";
+        else if (parsed.Error != null)
+            return parsed;
+        else if (parsed.Form is not (OperandForm.Address or OperandForm.AddressX or OperandForm.AddressY))
+            overrideError = $"\"{overrideText}\" can't be used with {DescribeForm(parsed.Form)} operand; it only applies to an address.";
+
+        return overrideError != null
+            ? new ParsedAsmLine(lineNumber, label, mnemonic, OperandForm.None, null, null, overrideError)
+            : parsed with { SizeOverride = sizeOverride, SizeOverrideText = overrideText };
+    }
+
+    #endregion
+
+    #region Private Methods
+
+    // Everything after the mnemonic (and after any size override, which ParseLine has already
+    // taken off): the operand's shape and value.
+    private static ParsedAsmLine ParseOperand(int lineNumber, string? label, string mnemonic, string operand)
+    {
+        if (operand.Length == 0)
+            return new ParsedAsmLine(lineNumber, label, mnemonic, OperandForm.None, null, null, null);
+
         if (operand.Equals("A", StringComparison.OrdinalIgnoreCase))
             return new ParsedAsmLine(lineNumber, label, mnemonic, OperandForm.Accumulator, null, null, null);
 
@@ -346,6 +410,11 @@ public class AsmLineParser
             OperandForm immForm = OperandForm.Immediate;
             if (immText.StartsWith('<')) { immForm = OperandForm.ImmediateLowByte; immText = immText[1..]; }
             else if (immText.StartsWith('>')) { immForm = OperandForm.ImmediateHighByte; immText = immText[1..]; }
+
+            // "#@w 5" - an override inside the immediate rather than before it.
+            if (TryStripSizeOverride(ref immText, out _, out string? immOverride))
+                return new ParsedAsmLine(lineNumber, label, mnemonic, OperandForm.None, null, null,
+                    $"\"{immOverride}\" can't be used with an immediate (#) operand; it only applies to an address.");
 
             return ResolveInner(lineNumber, label, mnemonic, immForm, immText);
         }
@@ -366,9 +435,34 @@ public class AsmLineParser
         return ResolveInner(lineNumber, label, mnemonic, OperandForm.Address, operand);
     }
 
-    #endregion
+    // Takes a leading size override ("@w", "@b", "@l", "a:", "z:") off an operand, reporting which
+    // one it was and how it was written.
+    private static bool TryStripSizeOverride(ref string operand, out AddressSizeOverride sizeOverride, out string? text)
+    {
+        sizeOverride = AddressSizeOverride.None;
+        text = null;
+        var match = _sizeOverridePattern.Match(operand);
+        if (!match.Success) return false;
 
-    #region Private Methods
+        char kind = char.ToLowerInvariant((match.Groups["tass"].Success ? match.Groups["tass"] : match.Groups["ca65"]).Value[0]);
+        sizeOverride = kind switch
+        {
+            'w' or 'a' => AddressSizeOverride.Absolute,
+            'b' or 'z' => AddressSizeOverride.ZeroPage,
+            _ => AddressSizeOverride.Long,
+        };
+        text = match.Value.TrimEnd();
+        operand = operand[match.Length..];
+        return true;
+    }
+
+    private static string DescribeForm(OperandForm form) => form switch
+    {
+        OperandForm.Accumulator => "the accumulator (A)",
+        OperandForm.Immediate or OperandForm.ImmediateLowByte or OperandForm.ImmediateHighByte => "an immediate (#)",
+        OperandForm.IndirectX or OperandForm.IndirectY or OperandForm.IndirectAbsolute => "an indirect",
+        _ => "this",
+    };
 
     private static ParsedAsmLine ResolveInner(int lineNumber, string? label, string mnemonic, OperandForm form, string innerText)
     {

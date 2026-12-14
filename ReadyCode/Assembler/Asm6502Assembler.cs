@@ -252,6 +252,11 @@ public class Asm6502Assembler
     // that fits a zero-page byte prefers the zero-page mode (if the mnemonic supports it); a
     // label reference always assembles absolute, even when its resolved address would fit in
     // zero page - see AsmLineParser's OperandForm doc comment for why this is deliberate.
+    //
+    // An explicit size override ("@w"/"a:" absolute, "@b"/"z:" zero page) replaces that choice.
+    // Like everything else here it fixes the instruction's size now, in pass 1, without needing
+    // any label's address, so labels keep the same addresses in both passes. A zero-page
+    // override on a label reference is range-checked in pass 2, once the label's address is known.
     private static bool TryResolveMode(ParsedAsmLine line, IReadOnlyDictionary<string, int> constants, out AddressingMode mode, out string? error)
     {
         mode = default;
@@ -297,6 +302,11 @@ public class Asm6502Assembler
             case OperandForm.AddressY:
                 if (legalModes.ContainsKey(AddressingMode.Relative))
                 {
+                    if (line.SizeOverride != AddressSizeOverride.None)
+                    {
+                        error = $"\"{line.SizeOverrideText}\" can't be used with a branch; {line.Mnemonic!.ToUpperInvariant()} always takes a relative offset.";
+                        return false;
+                    }
                     if (line.Form != OperandForm.Address)
                     {
                         error = "Branch operand cannot be indexed.";
@@ -320,6 +330,33 @@ public class Asm6502Assembler
                 int? effectiveValue = line.SymbolName != null && constants.TryGetValue(line.SymbolName, out int constValue)
                     ? constValue + line.SymbolOffset
                     : line.NumericValue;
+
+                if (line.SizeOverride == AddressSizeOverride.Absolute)
+                {
+                    if (!legalModes.ContainsKey(abs))
+                    {
+                        error = $"{line.Mnemonic!.ToUpperInvariant()} has no {DescribeMode(abs)} form, so \"{line.SizeOverrideText}\" can't be used here.";
+                        return false;
+                    }
+                    mode = abs;
+                    break;
+                }
+
+                if (line.SizeOverride == AddressSizeOverride.ZeroPage)
+                {
+                    if (!legalModes.ContainsKey(zp))
+                    {
+                        error = $"{line.Mnemonic!.ToUpperInvariant()} has no {DescribeMode(zp)} form, so \"{line.SizeOverrideText}\" can't be used here.";
+                        return false;
+                    }
+                    if (!isDeferredLabel && effectiveValue is not (>= 0 and <= 0xFF))
+                    {
+                        error = $"Value ${effectiveValue:X} doesn't fit zero page ($00-$FF), which \"{line.SizeOverrideText}\" asks for.";
+                        return false;
+                    }
+                    mode = zp;
+                    break;
+                }
 
                 // A literal written with more than 2 hex digits (e.g. "$00F0") explicitly asks for
                 // an absolute operand even though the value itself would fit zero-page - without
@@ -348,6 +385,18 @@ public class Asm6502Assembler
 
         return true;
     }
+
+    // How an address mode reads in an error message, e.g. "zero page,Y".
+    private static string DescribeMode(AddressingMode mode) => mode switch
+    {
+        AddressingMode.ZeroPage => "zero page",
+        AddressingMode.ZeroPageX => "zero page,X",
+        AddressingMode.ZeroPageY => "zero page,Y",
+        AddressingMode.Absolute => "absolute",
+        AddressingMode.AbsoluteX => "absolute,X",
+        AddressingMode.AbsoluteY => "absolute,Y",
+        _ => mode.ToString(),
+    };
 
     // Emits the operand byte(s) for an already-resolved addressing mode, appending directly to
     // codeBytes and recording any resolution/range error onto errors rather than throwing -
