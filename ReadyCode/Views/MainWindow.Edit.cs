@@ -93,10 +93,11 @@ public partial class MainWindow
         Editor.SelectAll();
     }
 
-    // ── Chord shortcuts: Ctrl+K then Ctrl+C / Ctrl+U / Ctrl+O / Ctrl+F, or F / U / W ──
-    // All Ctrl+K chords live here. This window-level PreviewKeyDown tunnels before any
-    // control's handler and claims the Ctrl+K prefix, so a chord handled anywhere else
-    // would never see it.
+    // ── Window-level keys ──
+    // Two-step shortcuts (Ctrl+K Ctrl+O) and Find Next/Previous come from the active shortcut
+    // profile (see MainWindow.Shortcuts.cs). This window-level PreviewKeyDown tunnels before any
+    // control's handler, so it sees a two-step shortcut's first chord before anything else can
+    // take it.
 
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
@@ -104,11 +105,15 @@ public partial class MainWindow
         // Activated handler in the constructor for the toggled-while-unfocused case.
         ViewModel.RefreshKeyboardLockStatus();
 
-        // Ignore bare modifier presses — they don't break or complete a chord
-        if (e.Key is Key.LeftCtrl or Key.RightCtrl or
-                     Key.LeftShift or Key.RightShift or
-                     Key.LeftAlt or Key.RightAlt or Key.System)
+        // Ignore bare modifier presses — they don't break or complete a chord. With Alt held,
+        // WPF reports the key as Key.System and the real key in SystemKey.
+        Key pressed = e.Key == Key.System ? e.SystemKey : e.Key;
+        if (pressed is Key.LeftCtrl or Key.RightCtrl or Key.LeftShift or Key.RightShift
+                    or Key.LeftAlt or Key.RightAlt or Key.LWin or Key.RWin)
             return;
+
+        // The second chord of a two-step shortcut, or Find Next/Previous.
+        if (TryHandleShortcutKey(e)) { e.Handled = true; return; }
 
         // Ctrl+Tab / Ctrl+Shift+Tab: cycle the active tab right/left, wrapping at either end.
         if (e.Key == Key.Tab && Keyboard.Modifiers == ModifierKeys.Control)
@@ -116,30 +121,12 @@ public partial class MainWindow
         if (e.Key == Key.Tab && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift))
         { SwitchToAdjacentTab(forward: false); e.Handled = true; return; }
 
-        // Find bar shortcuts (F3 / Shift+F3 / Escape)
-        if (FindBar.Visibility == Visibility.Visible)
-        {
-            if (e.Key == Key.Escape && Keyboard.Modifiers == ModifierKeys.None)
-            { FindBar.Close(); e.Handled = true; return; }
-            if (e.Key == Key.F3 && Keyboard.Modifiers == ModifierKeys.Shift)
-            { FindPrev(); e.Handled = true; return; }
-            if (e.Key == Key.F3 && Keyboard.Modifiers == ModifierKeys.None)
-            { FindNext(); e.Handled = true; return; }
-        }
-        else if (e.Key == Key.F3 && Keyboard.Modifiers == ModifierKeys.None)
-        {
-            // Re-open with last search and advance to next match
-            OpenFind();
-            FindNext();
-            e.Handled = true;
-            return;
-        }
+        if (FindBar.Visibility == Visibility.Visible && e.Key == Key.Escape && Keyboard.Modifiers == ModifierKeys.None)
+        { FindBar.Close(); e.Handled = true; return; }
 
         // Intercept Ctrl+C/X/V when the editor is focused so PETSCII control
         // characters (C0/C1 Unicode range) survive the Windows clipboard round-trip.
-        // Skipped while a Ctrl+K chord is pending so Ctrl+K, Ctrl+C can complete as
-        // "Comment Selection" instead of being swallowed here as a plain copy.
-        if (Editor.IsKeyboardFocusWithin && !_chordCtrlKActive)
+        if (Editor.IsKeyboardFocusWithin)
         {
             if (e.Key == Key.C && Keyboard.Modifiers == ModifierKeys.Control)
             { ExecuteEditorCopy();  e.Handled = true; return; }
@@ -149,30 +136,8 @@ public partial class MainWindow
             { ExecuteEditorPaste(); e.Handled = true; return; }
         }
 
-        if (e.Key == Key.K && Keyboard.Modifiers == ModifierKeys.Control)
-        {
-            _chordCtrlKActive = true;
-            e.Handled = true;
-            return;
-        }
-
-        if (_chordCtrlKActive)
-        {
-            _chordCtrlKActive = false;
-            if (Keyboard.Modifiers == ModifierKeys.Control)
-            {
-                if (e.Key == Key.C) { ExecuteCommentSelection();   e.Handled = true; return; }
-                if (e.Key == Key.U) { ExecuteUncommentSelection(); e.Handled = true; return; }
-                if (e.Key == Key.O) { OpenFolderDialog();          e.Handled = true; return; }
-                if (e.Key == Key.F) { ExecuteFormatAsmCode();      e.Handled = true; return; }
-            }
-            else if (Keyboard.Modifiers == ModifierKeys.None)
-            {
-                if (e.Key == Key.F) { CloseFolder();    e.Handled = true; return; }
-                if (e.Key == Key.U) { CloseSavedTabs(); e.Handled = true; return; }
-                if (e.Key == Key.W) { CloseAllTabs();   e.Handled = true; return; }
-            }
-        }
+        // The first chord of a two-step shortcut (Ctrl+K by default).
+        if (TryStartChord(e)) e.Handled = true;
     }
 
     // ── Clipboard ────────────────────────────────────────────────────────────

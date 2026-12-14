@@ -11,6 +11,7 @@ using Microsoft.Win32;
 using ReadyCode.C64U;
 using ReadyCode.IO;
 using ReadyCode.Models;
+using ReadyCode.Shortcuts;
 using ReadyCode.Tokenizer;
 using ReadyCode.ViewModels;
 
@@ -595,12 +596,13 @@ public partial class MainWindow
     {
         var menu = RecentFilesMenuItem;
         menu.Items.Clear();
-        menu.Items.Add(new MenuItem
+        var reopenItem = new MenuItem
         {
             Header = "Reopen Closed _Editor",
             Command = TabReopenClosedCommand,
-            InputGestureText = "Ctrl+Shift+T",
-        });
+        };
+        reopenItem.SetBinding(MenuItem.InputGestureTextProperty, ShortcutDisplay.CreateBinding("File.ReopenClosedEditor"));
+        menu.Items.Add(reopenItem);
 
         var settings = ViewModel.Settings;
         string openFolder = ViewModel.Project.IsOpen ? Path.TrimEndingDirectorySeparator(ViewModel.Project.RootPath) : string.Empty;

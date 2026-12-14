@@ -1,0 +1,59 @@
+<Window x:Class="ReadyCode.Views.ShortcutProfileNameDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        WindowStyle="ThreeDBorderWindow"
+        Title="New Shortcut Profile"
+        AllowsTransparency="False"
+        Background="Transparent"
+        Width="400" SizeToContent="Height"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False">
+
+    <Border Background="{DynamicResource ThemeSettingsContentBg}"
+            BorderBrush="{DynamicResource ThemeSettingsDivider}"
+            BorderThickness="1"
+            CornerRadius="4">
+        <StackPanel Margin="16,14,16,16">
+
+            <TextBlock x:Name="PromptText"
+                       FontSize="12"
+                       Margin="0,0,0,8"
+                       TextWrapping="Wrap"
+                       Visibility="Collapsed"
+                       Foreground="{DynamicResource ThemeSettingsLabelFg}"/>
+
+            <TextBlock Text="Profile name" FontSize="12" Margin="0,0,0,4" Foreground="{DynamicResource ThemeSettingsDescFg}"/>
+            <TextBox x:Name="NameBox"
+                     AutomationProperties.Name="Profile name"
+                     FontSize="13"
+                     Margin="0,0,0,12"
+                     Padding="4,5,4,4"
+                     BorderThickness="0,0,0,2"
+                     BorderBrush="{DynamicResource ThemeSettingsAccent}"
+                     Background="{DynamicResource ThemeSettingsInputBg}"
+                     Foreground="{DynamicResource ThemeSettingsLabelFg}"
+                     CaretBrush="{DynamicResource ThemeSettingsAccent}"/>
+
+            <TextBlock x:Name="ErrorText"
+                       FontSize="12"
+                       Margin="0,0,0,8"
+                       TextWrapping="Wrap"
+                       Visibility="Collapsed"
+                       Foreground="{DynamicResource ThemeEditorErrorSquiggle}"/>
+
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,4,0,0">
+                <Button x:Name="OkButton"
+                        Style="{StaticResource DialogButtonStyle}"
+                        Content="Create" Width="100"
+                        Margin="0,0,10,0" IsDefault="True"
+                        Click="Ok_Click"/>
+                <Button Style="{StaticResource DialogButtonStyle}"
+                        Content="Cancel" Width="90"
+                        IsCancel="True"/>
+            </StackPanel>
+
+        </StackPanel>
+    </Border>
+
+</Window>

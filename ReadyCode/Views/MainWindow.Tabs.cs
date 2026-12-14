@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using ICSharpCode.AvalonEdit.Folding;
 using ReadyCode.Editor;
 using ReadyCode.Models;
+using ReadyCode.Shortcuts;
 
 namespace ReadyCode.Views;
 
@@ -234,7 +235,8 @@ public partial class MainWindow
         VariablesPanel.Visibility = isAsm ? Visibility.Collapsed : Visibility.Visible;
         SymbolsPanel.Visibility = isAsm ? Visibility.Visible : Visibility.Collapsed;
         // The Variables tab lists an assembly file's symbols instead.
-        VariablesToggle.ToolTip = isAsm ? "Symbols (Ctrl+Alt+V)" : "Variables (Ctrl+Alt+V)";
+        _variablesToggleShowsSymbols = isAsm;
+        UpdateVariablesToggleToolTip();
 
         // Minify/Prettify/Renumber are BASIC-only text transforms that would corrupt assembly
         // source (same reasoning as HasNonEmptyBasicActiveTab) - hidden entirely for Asm rather
@@ -481,6 +483,11 @@ public partial class MainWindow
         var tab = GetContextMenuTab(sender);
         if (tab != null) Clipboard.SetText(tab.FullPath);
     }
+
+    // The Variables tab lists an assembly file's symbols instead, and its tooltip says so,
+    // with the View › Variables shortcut from the active profile.
+    private void UpdateVariablesToggleToolTip() =>
+        VariablesToggle.ToolTip = ShortcutDisplay.Current.ToolTipFor(_variablesToggleShowsSymbols ? "Symbols" : "Variables", "View.Variables");
 
     #endregion
 }

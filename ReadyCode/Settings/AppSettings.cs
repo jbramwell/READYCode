@@ -3,6 +3,7 @@
 
 using System.IO;
 using ReadyCode.Logging;
+using ReadyCode.Shortcuts;
 
 namespace ReadyCode.Settings;
 
@@ -491,6 +492,26 @@ public class AppSettings
     /// MinifyRenumberLines is false.
     /// </summary>
     public bool MinifyDialogRenumberLines { get; set; } = false;
+
+    /// <summary>
+    /// The keyboard shortcut profile in use: <see cref="ShortcutProfile.DefaultName"/> for the
+    /// built-in defaults, or the name of one of <see cref="ShortcutProfiles"/>.
+    /// </summary>
+    public string ActiveShortcutProfile { get; set; } = ShortcutProfile.DefaultName;
+
+    /// <summary>
+    /// The user's own keyboard shortcut profiles (Settings › Keyboard Shortcuts). The built-in
+    /// Default profile isn't in this list.
+    /// </summary>
+    public List<ShortcutProfile> ShortcutProfiles { get; set; } = [];
+
+    /// <summary>
+    /// Returns the active shortcut profile, or null when it's the Default profile (or names a
+    /// profile that no longer exists).
+    /// </summary>
+    /// <returns>The active profile, or null for Default.</returns>
+    public ShortcutProfile? GetActiveShortcutProfile() =>
+        ShortcutProfiles.FirstOrDefault(p => string.Equals(p.Name, ActiveShortcutProfile, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// Gets the per-user folder (under %AppData%) that holds the settings file, debug config, and

@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using Microsoft.Win32;
 using ReadyCode.Settings;
+using ReadyCode.Shortcuts;
 using ReadyCode.ViewModels;
 
 namespace ReadyCode.Views;
@@ -32,7 +33,10 @@ public partial class SettingsWindow : Window
     /// The tag of the tree node to select when the dialog opens (see the <c>Tag</c> values in
     /// SettingsWindow.xaml), or null for the default "Application &gt; General" node.
     /// </param>
-    public SettingsWindow(AppSettings settings, string? initialSection = null)
+    /// <param name="fixedShortcuts">
+    /// Keys that can't be given to a command in Keyboard Shortcuts, and what they do; null for none.
+    /// </param>
+    public SettingsWindow(AppSettings settings, string? initialSection = null, IReadOnlyDictionary<KeyChord, string>? fixedShortcuts = null)
     {
         _settings = settings;
 
@@ -46,7 +50,7 @@ public partial class SettingsWindow : Window
         Width  = settings.SettingsWindowWidth;
         Height = settings.SettingsWindowHeight;
 
-        ViewModel = new SettingsViewModel(settings);
+        ViewModel = new SettingsViewModel(settings, fixedShortcuts);
         DataContext = ViewModel;
 
         ContentRendered += (_, _) => Opacity = 1;
@@ -111,6 +115,7 @@ public partial class SettingsWindow : Window
             "c64u"               => TreeC64U,
             "vice"               => TreeVice,
             "git"                => TreeGit,
+            "keyboard-shortcuts" => TreeKeyboardShortcuts,
             _                    => TreeAppGeneral,
         };
         item.IsSelected = true;
@@ -132,6 +137,7 @@ public partial class SettingsWindow : Window
         PanelC64U.Visibility              = tag == "c64u"               ? Visibility.Visible : Visibility.Collapsed;
         PanelVice.Visibility              = tag == "vice"               ? Visibility.Visible : Visibility.Collapsed;
         PanelGit.Visibility               = tag == "git"                ? Visibility.Visible : Visibility.Collapsed;
+        PanelKeyboardShortcuts.Visibility = tag == "keyboard-shortcuts" ? Visibility.Visible : Visibility.Collapsed;
     }
 
     // ── Source Control ───────────────────────────────────────────────────────
@@ -158,6 +164,90 @@ public partial class SettingsWindow : Window
         };
         if (dialog.ShowDialog() == true)
             ViewModel.ViceEmulatorPath = dialog.FileName;
+    }
+
+    // ── Keyboard Shortcuts ───────────────────────────────────────────────────
+
+    // Records the keys pressed in the capture box. Tab and Esc on their own still move focus
+    // and close the dialog, since they can't be shortcuts anyway.
+    private void ShortcutCapture_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        Key key = e.Key == Key.System ? e.SystemKey : e.Key;
+        if (key is Key.Tab or Key.Escape && (Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Alt)) == 0)
+            return;
+        e.Handled = true;
+        ViewModel.KeyboardShortcuts.CaptureKey(new KeyChord(key, Keyboard.Modifiers), DateTime.Now);
+    }
+
+    private void AssignShortcut_Click(object sender, RoutedEventArgs e)
+    {
+        var shortcuts = ViewModel.KeyboardShortcuts;
+        if (shortcuts.CheckCaptured() is not { } check || shortcuts.SelectedRow is not { } row) return;
+
+        if (check.Error == null && check.Clashes.Count > 0)
+        {
+            string others = string.Join(", ", check.Clashes.Select(KeyboardShortcutsViewModel.Describe));
+            var answer = MessageBox.Show(this,
+                $"{shortcuts.CapturedText} is already the shortcut for {others}.\n\nUse it for {row.Category} › {row.Name} instead? {others} will lose it.",
+                "Keyboard Shortcuts", MessageBoxButton.YesNo, MessageBoxImage.Question);
+            if (answer != MessageBoxResult.Yes) return;
+        }
+
+        // An error is shown by AssignCaptured itself, and needs no profile of its own.
+        if (check.Error == null && !EnsureEditableShortcutProfile()) return;
+        shortcuts.AssignCaptured();
+    }
+
+    private void RemoveShortcut_Click(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel.KeyboardShortcuts.SelectedRow == null || !EnsureEditableShortcutProfile()) return;
+        ViewModel.KeyboardShortcuts.RemoveSelected();
+    }
+
+    private void ResetShortcut_Click(object sender, RoutedEventArgs e) => ViewModel.KeyboardShortcuts.ResetSelected();
+
+    private void ResetAllShortcuts_Click(object sender, RoutedEventArgs e)
+    {
+        var shortcuts = ViewModel.KeyboardShortcuts;
+        var answer = MessageBox.Show(this,
+            $"Give every command in \"{shortcuts.ActiveProfileName}\" its default shortcut again?",
+            "Keyboard Shortcuts", MessageBoxButton.YesNo, MessageBoxImage.Question);
+        if (answer == MessageBoxResult.Yes) shortcuts.ResetAll();
+    }
+
+    private void NewShortcutProfile_Click(object sender, RoutedEventArgs e) => PromptForNewShortcutProfile(null);
+
+    private void RenameShortcutProfile_Click(object sender, RoutedEventArgs e)
+    {
+        var shortcuts = ViewModel.KeyboardShortcuts;
+        var dialog = new ShortcutProfileNameDialog("Rename Shortcut Profile", shortcuts.ActiveProfileName, "Rename",
+            name => shortcuts.ValidateProfileName(name, renaming: true)) { Owner = this };
+        if (dialog.ShowDialog() == true) shortcuts.RenameProfile(dialog.ProfileName);
+    }
+
+    private void DeleteShortcutProfile_Click(object sender, RoutedEventArgs e)
+    {
+        var shortcuts = ViewModel.KeyboardShortcuts;
+        var answer = MessageBox.Show(this,
+            $"Delete the shortcut profile \"{shortcuts.ActiveProfileName}\"? READYCode will use the Default profile.",
+            "Keyboard Shortcuts", MessageBoxButton.YesNo, MessageBoxImage.Question);
+        if (answer == MessageBoxResult.Yes) shortcuts.DeleteProfile();
+    }
+
+    // The Default profile can't be changed, so a change made while it's selected goes into a new
+    // profile, named by the user. Returns whether there's a profile that can be changed now.
+    private bool EnsureEditableShortcutProfile() =>
+        !ViewModel.KeyboardShortcuts.IsDefaultActive
+        || PromptForNewShortcutProfile("The Default profile can't be changed. Your changes will go into a new profile, starting with the Default shortcuts.");
+
+    private bool PromptForNewShortcutProfile(string? prompt)
+    {
+        var shortcuts = ViewModel.KeyboardShortcuts;
+        var dialog = new ShortcutProfileNameDialog("New Shortcut Profile", shortcuts.SuggestProfileName(), "Create",
+            name => shortcuts.ValidateProfileName(name, renaming: false), prompt) { Owner = this };
+        if (dialog.ShowDialog() != true) return false;
+        shortcuts.CreateProfile(dialog.ProfileName);
+        return true;
     }
 
     // ── Preset buttons ───────────────────────────────────────────────────────

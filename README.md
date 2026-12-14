@@ -140,6 +140,9 @@ Full documentation, covering every feature in depth, lives in [docs/](docs/READM
 - **Printing** - Print and Print Preview render the active tab through the same PETSCII-accurate
   font/glyph pipeline as the editor, with a standard Windows Page Setup dialog for margins/orientation.
 - **Themes** - Light, Dark, and a Commodore-64-palette theme, swappable at runtime.
+- **Customizable keyboard shortcuts** - change the shortcut for any menu command, or add one to a command
+  that has none, in **Settings > Keyboard Shortcuts**. Keep several sets as named profiles, and switch back
+  to the built-in Default profile at any time.
 - **Session and tab management** - restores the tabs you had open (including which ones were in Hex
   Editor mode) the next time you launch READYCode, and keeps a history of recently closed tabs to
   reopen.

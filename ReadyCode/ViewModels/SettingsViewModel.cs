@@ -5,6 +5,7 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using ReadyCode.Settings;
+using ReadyCode.Shortcuts;
 
 namespace ReadyCode.ViewModels;
 
@@ -68,8 +69,12 @@ public class SettingsViewModel : INotifyPropertyChanged
     /// editable field values from <paramref name="settings"/>.
     /// </summary>
     /// <param name="settings">The application settings to read the initial field values from.</param>
-    public SettingsViewModel(AppSettings settings)
+    /// <param name="fixedShortcuts">
+    /// Keys that can't be given to a command in Keyboard Shortcuts, and what they do; null for none.
+    /// </param>
+    public SettingsViewModel(AppSettings settings, IReadOnlyDictionary<KeyChord, string>? fixedShortcuts = null)
     {
+        KeyboardShortcuts = new KeyboardShortcutsViewModel(settings, fixedShortcuts ?? new Dictionary<KeyChord, string>());
         _restoreOpenTabsOnStartup = settings.RestoreOpenTabsOnStartup;
         _theme = settings.Theme;
         _basicColumnGuideText = settings.BasicColumnGuideColumn.ToString();
@@ -117,6 +122,11 @@ public class SettingsViewModel : INotifyPropertyChanged
     #endregion
 
     #region Public Properties
+
+    /// <summary>
+    /// Gets the Keyboard Shortcuts page.
+    /// </summary>
+    public KeyboardShortcutsViewModel KeyboardShortcuts { get; }
 
     /// <summary>
     /// Gets or sets whether tabs from the previous session are reopened on startup.
@@ -700,6 +710,7 @@ public class SettingsViewModel : INotifyPropertyChanged
     /// </summary>
     public void ApplyTo(AppSettings settings)
     {
+        KeyboardShortcuts.ApplyTo(settings);
         settings.RestoreOpenTabsOnStartup = _restoreOpenTabsOnStartup;
         settings.Theme = _theme;
         settings.BasicColumnGuideColumn = int.Parse(BasicColumnGuideText);

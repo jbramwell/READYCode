@@ -112,9 +112,6 @@ public partial class MainWindow : Window
     private const int _maxClosedTabHistory = 20;
     private readonly List<ClosedTabSnapshot> _closedTabHistory = new();
 
-    // Ctrl+K chord state; see Window_PreviewKeyDown
-    private bool _chordCtrlKActive;
-
     // Keyword completion
     private CompletionWindow? _completionWindow;
     private readonly GhostTextRenderer _ghostRenderer;
@@ -366,6 +363,9 @@ public partial class MainWindow : Window
         // Source Control's commands are bound in XAML, so they must exist before DataContext is set.
         InitializeSourceControl();
         InitializeExternalChangeDetection();
+
+        // After every command exists, Source Control's included.
+        InitializeShortcuts();
 
         // Set DataContext for binding
         DataContext = this;
@@ -749,7 +749,7 @@ public partial class MainWindow : Window
     // SettingsWindow.xaml), or the default "Application > General" section if omitted.
     private void OpenSettingsDialog(string? initialSection = null)
     {
-        var dialog = new SettingsWindow(ViewModel.Settings, initialSection) { Owner = this };
+        var dialog = new SettingsWindow(ViewModel.Settings, initialSection, FixedShortcuts) { Owner = this };
 
         if (dialog.ShowDialog() == true)
         {
@@ -760,6 +760,7 @@ public partial class MainWindow : Window
             UpdateScreenPositionStatus();
             ViewModel.RefreshMenuVisibility();
             ReloadSourceControlSettings();
+            ApplyShortcuts();
         }
     }
     #endregion

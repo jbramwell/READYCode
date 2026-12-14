@@ -1,6 +1,7 @@
 ﻿<Window x:Class="ReadyCode.Views.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:sc="clr-namespace:ReadyCode.Shortcuts"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:ReadyCode.Views"
@@ -322,17 +323,17 @@
         <ContextMenu x:Key="TabContextMenu"
                 Opened="TabContextMenu_Opened">
             <MenuItem Header="Close"
-                    InputGestureText="Ctrl+F4"
+                    InputGestureText="{sc:Shortcut File.CloseEditor}"
                     Click="TabContextClose_Click"/>
             <MenuItem Header="Close Others"
                     Click="TabContextCloseOthers_Click"/>
             <MenuItem Header="Close to the Right"
                     Click="TabContextCloseToRight_Click"/>
             <MenuItem Header="Close Saved"
-                    InputGestureText="Ctrl+K U"
+                    InputGestureText="{sc:Shortcut File.CloseSavedEditors}"
                     Click="TabContextCloseSaved_Click"/>
             <MenuItem Header="Close All"
-                    InputGestureText="Ctrl+K W"
+                    InputGestureText="{sc:Shortcut File.CloseAllEditors}"
                     Click="TabContextCloseAll_Click"/>
             <Separator/>
             <MenuItem Header="Copy Path"
@@ -350,23 +351,23 @@
         <ContextMenu x:Key="EditorContextMenu">
             <MenuItem Header="Load">
                 <MenuItem Header="C64U"
-                        InputGestureText="Ctrl+F5"
+                        InputGestureText="{sc:Shortcut C64U.StartWithoutDebugging}"
                         Click="EditorContextTransfer_Click"/>
                 <MenuItem Header="VICE"
-                        InputGestureText="Ctrl+Alt+F5"
+                        InputGestureText="{sc:Shortcut VICE.StartWithoutDebugging}"
                         Click="EditorContextViceTransfer_Click"/>
             </MenuItem>
             <MenuItem Header="Run">
                 <MenuItem Header="C64U"
-                        InputGestureText="F5"
+                        InputGestureText="{sc:Shortcut C64U.StartDebugging}"
                         Click="EditorContextRun_Click"/>
                 <MenuItem Header="VICE"
-                        InputGestureText="Alt+F5"
+                        InputGestureText="{sc:Shortcut VICE.StartDebugging}"
                         Click="EditorContextViceRun_Click"/>
             </MenuItem>
             <Separator/>
             <MenuItem Header="Go to Definition"
-                    InputGestureText="F12"
+                    InputGestureText="{sc:Shortcut Edit.GoToDefinition}"
                     Click="EditorContextGoToLineNumber_Click"/>
             <Separator/>
             <MenuItem Header="Cut"
@@ -380,17 +381,17 @@
                     Click="EditPaste_Click"/>
             <Separator/>
             <MenuItem Header="Delete"
-                    InputGestureText="Delete"
+                    InputGestureText="{sc:Shortcut Edit.Delete}"
                     Click="EditDelete_Click"/>
             <Separator/>
             <MenuItem Header="Minify Code"
-                    InputGestureText="Ctrl+M"
+                    InputGestureText="{sc:Shortcut Edit.Minify}"
                     Click="EditorContextMinify_Click"/>
             <MenuItem Header="Prettify Code"
-                    InputGestureText="Ctrl+Shift+M"
+                    InputGestureText="{sc:Shortcut Edit.Prettify}"
                     Click="EditorContextPrettify_Click"/>
             <MenuItem Header="Renumber Code"
-                    InputGestureText="Ctrl+R"
+                    InputGestureText="{sc:Shortcut Edit.Renumber}"
                     Click="EditorContextRenumber_Click"/>
         </ContextMenu>
 
@@ -408,7 +409,7 @@
                     Click="EditPaste_Click"/>
             <Separator/>
             <MenuItem Header="Delete"
-                    InputGestureText="Delete"
+                    InputGestureText="{sc:Shortcut Edit.Delete}"
                     Click="EditDelete_Click"/>
         </ContextMenu>
 
@@ -543,18 +544,18 @@
             <Separator/>
             <MenuItem Header="Load">
                 <MenuItem Header="C64U"
-                        InputGestureText="Ctrl+F5"
+                        InputGestureText="{sc:Shortcut C64U.StartWithoutDebugging}"
                         Click="FileContextLoadC64U_Click"/>
                 <MenuItem Header="VICE"
-                        InputGestureText="Ctrl+Alt+F5"
+                        InputGestureText="{sc:Shortcut VICE.StartWithoutDebugging}"
                         Click="FileContextLoadVice_Click"/>
             </MenuItem>
             <MenuItem Header="Run">
                 <MenuItem Header="C64U"
-                        InputGestureText="F5"
+                        InputGestureText="{sc:Shortcut C64U.StartDebugging}"
                         Click="FileContextRunC64U_Click"/>
                 <MenuItem Header="VICE"
-                        InputGestureText="Alt+F5"
+                        InputGestureText="{sc:Shortcut VICE.StartDebugging}"
                         Click="FileContextRunVice_Click"/>
             </MenuItem>
             <Separator/>
@@ -600,18 +601,18 @@
             <Separator/>
             <MenuItem Header="Load">
                 <MenuItem Header="C64U"
-                        InputGestureText="Ctrl+F5"
+                        InputGestureText="{sc:Shortcut C64U.StartWithoutDebugging}"
                         Click="FileContextLoadC64U_Click"/>
                 <MenuItem Header="VICE"
-                        InputGestureText="Ctrl+Alt+F5"
+                        InputGestureText="{sc:Shortcut VICE.StartWithoutDebugging}"
                         Click="FileContextLoadVice_Click"/>
             </MenuItem>
             <MenuItem Header="Run">
                 <MenuItem Header="C64U"
-                        InputGestureText="F5"
+                        InputGestureText="{sc:Shortcut C64U.StartDebugging}"
                         Click="FileContextRunC64U_Click"/>
                 <MenuItem Header="VICE"
-                        InputGestureText="Alt+F5"
+                        InputGestureText="{sc:Shortcut VICE.StartDebugging}"
                         Click="FileContextRunVice_Click"/>
             </MenuItem>
             <Separator/>
@@ -658,18 +659,18 @@
             <Separator/>
             <MenuItem Header="Load">
                 <MenuItem Header="C64U"
-                        InputGestureText="Ctrl+F5"
+                        InputGestureText="{sc:Shortcut C64U.StartWithoutDebugging}"
                         Click="FileContextLoadC64U_Click"/>
                 <MenuItem Header="VICE"
-                        InputGestureText="Ctrl+Alt+F5"
+                        InputGestureText="{sc:Shortcut VICE.StartWithoutDebugging}"
                         Click="FileContextLoadVice_Click"/>
             </MenuItem>
             <MenuItem Header="Run">
                 <MenuItem Header="C64U"
-                        InputGestureText="F5"
+                        InputGestureText="{sc:Shortcut C64U.StartDebugging}"
                         Click="FileContextRunC64U_Click"/>
                 <MenuItem Header="VICE"
-                        InputGestureText="Alt+F5"
+                        InputGestureText="{sc:Shortcut VICE.StartDebugging}"
                         Click="FileContextRunVice_Click"/>
             </MenuItem>
             <Separator/>
@@ -736,18 +737,18 @@
             <Separator/>
             <MenuItem Header="Load">
                 <MenuItem Header="C64U"
-                        InputGestureText="Ctrl+F5"
+                        InputGestureText="{sc:Shortcut C64U.StartWithoutDebugging}"
                         Click="LocalDiskEntryContextLoadC64U_Click"/>
                 <MenuItem Header="VICE"
-                        InputGestureText="Ctrl+Alt+F5"
+                        InputGestureText="{sc:Shortcut VICE.StartWithoutDebugging}"
                         Click="LocalDiskEntryContextLoadVice_Click"/>
             </MenuItem>
             <MenuItem Header="Run">
                 <MenuItem Header="C64U"
-                        InputGestureText="F5"
+                        InputGestureText="{sc:Shortcut C64U.StartDebugging}"
                         Click="LocalDiskEntryContextRunC64U_Click"/>
                 <MenuItem Header="VICE"
-                        InputGestureText="Alt+F5"
+                        InputGestureText="{sc:Shortcut VICE.StartDebugging}"
                         Click="LocalDiskEntryContextRunVice_Click"/>
             </MenuItem>
             <Separator/>
@@ -773,18 +774,18 @@
             <Separator/>
             <MenuItem Header="Load">
                 <MenuItem Header="C64U"
-                        InputGestureText="Ctrl+F5"
+                        InputGestureText="{sc:Shortcut C64U.StartWithoutDebugging}"
                         Click="LocalDiskEntryContextLoadC64U_Click"/>
                 <MenuItem Header="VICE"
-                        InputGestureText="Ctrl+Alt+F5"
+                        InputGestureText="{sc:Shortcut VICE.StartWithoutDebugging}"
                         Click="LocalDiskEntryContextLoadVice_Click"/>
             </MenuItem>
             <MenuItem Header="Run">
                 <MenuItem Header="C64U"
-                        InputGestureText="F5"
+                        InputGestureText="{sc:Shortcut C64U.StartDebugging}"
                         Click="LocalDiskEntryContextRunC64U_Click"/>
                 <MenuItem Header="VICE"
-                        InputGestureText="Alt+F5"
+                        InputGestureText="{sc:Shortcut VICE.StartDebugging}"
                         Click="LocalDiskEntryContextRunVice_Click"/>
             </MenuItem>
             <Separator/>
@@ -810,18 +811,18 @@
             <Separator/>
             <MenuItem Header="Load">
                 <MenuItem Header="C64U"
-                        InputGestureText="Ctrl+F5"
+                        InputGestureText="{sc:Shortcut C64U.StartWithoutDebugging}"
                         Click="LocalDiskEntryContextLoadC64U_Click"/>
                 <MenuItem Header="VICE"
-                        InputGestureText="Ctrl+Alt+F5"
+                        InputGestureText="{sc:Shortcut VICE.StartWithoutDebugging}"
                         Click="LocalDiskEntryContextLoadVice_Click"/>
             </MenuItem>
             <MenuItem Header="Run">
                 <MenuItem Header="C64U"
-                        InputGestureText="F5"
+                        InputGestureText="{sc:Shortcut C64U.StartDebugging}"
                         Click="LocalDiskEntryContextRunC64U_Click"/>
                 <MenuItem Header="VICE"
-                        InputGestureText="Alt+F5"
+                        InputGestureText="{sc:Shortcut VICE.StartDebugging}"
                         Click="LocalDiskEntryContextRunVice_Click"/>
             </MenuItem>
             <Separator/>
@@ -938,18 +939,18 @@
             <Separator/>
             <MenuItem Header="Load">
                 <MenuItem Header="C64U"
-                        InputGestureText="Ctrl+F5"
+                        InputGestureText="{sc:Shortcut C64U.StartWithoutDebugging}"
                         Click="C64UFileContextLoadC64U_Click"/>
                 <MenuItem Header="VICE"
-                        InputGestureText="Ctrl+Alt+F5"
+                        InputGestureText="{sc:Shortcut VICE.StartWithoutDebugging}"
                         Click="C64UFileContextLoadVice_Click"/>
             </MenuItem>
             <MenuItem Header="Run">
                 <MenuItem Header="C64U"
-                        InputGestureText="F5"
+                        InputGestureText="{sc:Shortcut C64U.StartDebugging}"
                         Click="C64UFileContextRunC64U_Click"/>
                 <MenuItem Header="VICE"
-                        InputGestureText="Alt+F5"
+                        InputGestureText="{sc:Shortcut VICE.StartDebugging}"
                         Click="C64UFileContextRunVice_Click"/>
             </MenuItem>
             <Separator/>
@@ -997,18 +998,18 @@
             <Separator/>
             <MenuItem Header="Load">
                 <MenuItem Header="C64U"
-                        InputGestureText="Ctrl+F5"
+                        InputGestureText="{sc:Shortcut C64U.StartWithoutDebugging}"
                         Click="C64UFileContextLoadC64U_Click"/>
                 <MenuItem Header="VICE"
-                        InputGestureText="Ctrl+Alt+F5"
+                        InputGestureText="{sc:Shortcut VICE.StartWithoutDebugging}"
                         Click="C64UFileContextLoadVice_Click"/>
             </MenuItem>
             <MenuItem Header="Run">
                 <MenuItem Header="C64U"
-                        InputGestureText="F5"
+                        InputGestureText="{sc:Shortcut C64U.StartDebugging}"
                         Click="C64UFileContextRunC64U_Click"/>
                 <MenuItem Header="VICE"
-                        InputGestureText="Alt+F5"
+                        InputGestureText="{sc:Shortcut VICE.StartDebugging}"
                         Click="C64UFileContextRunVice_Click"/>
             </MenuItem>
             <Separator/>
@@ -1038,18 +1039,18 @@
             <Separator/>
             <MenuItem Header="Load">
                 <MenuItem Header="C64U"
-                        InputGestureText="Ctrl+F5"
+                        InputGestureText="{sc:Shortcut C64U.StartWithoutDebugging}"
                         Click="C64UFileContextLoadC64U_Click"/>
                 <MenuItem Header="VICE"
-                        InputGestureText="Ctrl+Alt+F5"
+                        InputGestureText="{sc:Shortcut VICE.StartWithoutDebugging}"
                         Click="C64UFileContextLoadVice_Click"/>
             </MenuItem>
             <MenuItem Header="Run">
                 <MenuItem Header="C64U"
-                        InputGestureText="F5"
+                        InputGestureText="{sc:Shortcut C64U.StartDebugging}"
                         Click="C64UFileContextRunC64U_Click"/>
                 <MenuItem Header="VICE"
-                        InputGestureText="Alt+F5"
+                        InputGestureText="{sc:Shortcut VICE.StartDebugging}"
                         Click="C64UFileContextRunVice_Click"/>
             </MenuItem>
             <Separator/>
@@ -1125,18 +1126,18 @@
             <Separator/>
             <MenuItem Header="Load">
                 <MenuItem Header="C64U"
-                        InputGestureText="Ctrl+F5"
+                        InputGestureText="{sc:Shortcut C64U.StartWithoutDebugging}"
                         Click="C64UFileContextLoadC64U_Click"/>
                 <MenuItem Header="VICE"
-                        InputGestureText="Ctrl+Alt+F5"
+                        InputGestureText="{sc:Shortcut VICE.StartWithoutDebugging}"
                         Click="C64UFileContextLoadVice_Click"/>
             </MenuItem>
             <MenuItem Header="Run">
                 <MenuItem Header="C64U"
-                        InputGestureText="F5"
+                        InputGestureText="{sc:Shortcut C64U.StartDebugging}"
                         Click="C64UFileContextRunC64U_Click"/>
                 <MenuItem Header="VICE"
-                        InputGestureText="Alt+F5"
+                        InputGestureText="{sc:Shortcut VICE.StartDebugging}"
                         Click="C64UFileContextRunVice_Click"/>
             </MenuItem>
             <Separator/>
@@ -1162,18 +1163,18 @@
             <Separator/>
             <MenuItem Header="Load">
                 <MenuItem Header="C64U"
-                        InputGestureText="Ctrl+F5"
+                        InputGestureText="{sc:Shortcut C64U.StartWithoutDebugging}"
                         Click="C64UFileContextLoadC64U_Click"/>
                 <MenuItem Header="VICE"
-                        InputGestureText="Ctrl+Alt+F5"
+                        InputGestureText="{sc:Shortcut VICE.StartWithoutDebugging}"
                         Click="C64UFileContextLoadVice_Click"/>
             </MenuItem>
             <MenuItem Header="Run">
                 <MenuItem Header="C64U"
-                        InputGestureText="F5"
+                        InputGestureText="{sc:Shortcut C64U.StartDebugging}"
                         Click="C64UFileContextRunC64U_Click"/>
                 <MenuItem Header="VICE"
-                        InputGestureText="Alt+F5"
+                        InputGestureText="{sc:Shortcut VICE.StartDebugging}"
                         Click="C64UFileContextRunVice_Click"/>
             </MenuItem>
             <Separator/>
@@ -1199,18 +1200,18 @@
             <Separator/>
             <MenuItem Header="Load">
                 <MenuItem Header="C64U"
-                        InputGestureText="Ctrl+F5"
+                        InputGestureText="{sc:Shortcut C64U.StartWithoutDebugging}"
                         Click="C64UFileContextLoadC64U_Click"/>
                 <MenuItem Header="VICE"
-                        InputGestureText="Ctrl+Alt+F5"
+                        InputGestureText="{sc:Shortcut VICE.StartWithoutDebugging}"
                         Click="C64UFileContextLoadVice_Click"/>
             </MenuItem>
             <MenuItem Header="Run">
                 <MenuItem Header="C64U"
-                        InputGestureText="F5"
+                        InputGestureText="{sc:Shortcut C64U.StartDebugging}"
                         Click="C64UFileContextRunC64U_Click"/>
                 <MenuItem Header="VICE"
-                        InputGestureText="Alt+F5"
+                        InputGestureText="{sc:Shortcut VICE.StartDebugging}"
                         Click="C64UFileContextRunVice_Click"/>
             </MenuItem>
             <Separator/>
@@ -1837,43 +1838,11 @@
 
     </Window.Resources>
 
-    <!-- Input Bindings for Keyboard Shortcuts -->
+    <!-- Input Bindings for the shortcuts that can't be changed: Cut, Copy and Paste (the
+         operating system's) and the Quick Keys. Every other command's shortcut comes from the
+         active shortcut profile (Settings › Keyboard Shortcuts); see MainWindow.Shortcuts.cs. -->
     <Window.InputBindings>
-        <!-- File Menu -->
-        <KeyBinding Key="N"
-                Modifiers="Ctrl"
-                Command="{Binding FileNewCommand}"/>
-        <KeyBinding Key="N"
-                Modifiers="Ctrl+Shift"
-                Command="{Binding FileNewBasCommand}"/>
-        <KeyBinding Key="N"
-                Modifiers="Ctrl+Alt"
-                Command="{Binding FileNewAsmCommand}"/>
-        <KeyBinding Key="O"
-                Modifiers="Ctrl"
-                Command="{Binding FileOpenCommand}"/>
-        <KeyBinding Key="S"
-                Modifiers="Ctrl"
-                Command="{Binding FileSaveCommand}"/>
-        <KeyBinding Key="S"
-                Modifiers="Ctrl+Shift"
-                Command="{Binding FileSaveAsCommand}"/>
-        <KeyBinding Key="P"
-                Modifiers="Ctrl"
-                Command="{Binding ViewModel.FilePrintCommand}"/>
-
-        <!-- Edit Menu -->
-        <KeyBinding Key="G"
-                Modifiers="Ctrl"
-                Command="{Binding EditGoToLineCommand}"/>
-        <KeyBinding Key="F12"
-                Command="{Binding GoToDefinitionCommand}"/>
-        <KeyBinding Key="Z"
-                Modifiers="Ctrl"
-                Command="{Binding EditUndoCommand}"/>
-        <KeyBinding Key="Y"
-                Modifiers="Ctrl"
-                Command="{Binding EditRedoCommand}"/>
+        <!-- Cut, Copy, Paste -->
         <KeyBinding Key="X"
                 Modifiers="Ctrl"
                 Command="{Binding EditCutCommand}"/>
@@ -1883,81 +1852,6 @@
         <KeyBinding Key="V"
                 Modifiers="Ctrl"
                 Command="{Binding EditPasteCommand}"/>
-        <KeyBinding Key="Delete"
-                Command="{Binding EditDeleteCommand}"/>
-        <KeyBinding Key="U"
-                Modifiers="Ctrl+Shift"
-                Command="{Binding EditMakeUppercaseCommand}"/>
-        <KeyBinding Key="L"
-                Modifiers="Ctrl+Shift"
-                Command="{Binding EditToggleLowerCaseModeCommand}"/>
-        <KeyBinding Key="M"
-                Modifiers="Ctrl"
-                Command="{Binding EditMinifyCommand}"/>
-        <KeyBinding Key="M"
-                Modifiers="Ctrl+Shift"
-                Command="{Binding EditPrettifyCommand}"/>
-        <KeyBinding Key="R"
-                Modifiers="Ctrl"
-                Command="{Binding EditRenumberCommand}"/>
-        <KeyBinding Key="F"
-                Modifiers="Ctrl"
-                Command="{Binding EditFindCommand}"/>
-        <KeyBinding Key="H"
-                Modifiers="Ctrl"
-                Command="{Binding EditReplaceCommand}"/>
-        <KeyBinding Key="F"
-                Modifiers="Ctrl+Shift"
-                Command="{Binding EditFindInFilesCommand}"/>
-        <KeyBinding Key="H"
-                Modifiers="Ctrl+Shift"
-                Command="{Binding EditReplaceInFilesCommand}"/>
-
-        <!-- Tab management -->
-        <KeyBinding Key="F4"
-                Modifiers="Ctrl"
-                Command="{Binding TabCloseCurrentCommand}"/>
-        <KeyBinding Key="T"
-                Modifiers="Ctrl+Shift"
-                Command="{Binding TabReopenClosedCommand}"/>
-
-        <!-- View Menu -->
-        <KeyBinding Key="B"
-                Modifiers="Ctrl"
-                Command="{Binding ViewPrimarySideBarCommand}"/>
-        <KeyBinding Key="B"
-                Modifiers="Ctrl+Alt"
-                Command="{Binding ViewSecondarySideBarCommand}"/>
-        <KeyBinding Key="E"
-                Modifiers="Ctrl+Shift"
-                Command="{Binding ViewExplorerCommand}"/>
-        <KeyBinding Key="V"
-                Modifiers="Ctrl+Alt"
-                Command="{Binding ViewVariablesCommand}"/>
-        <KeyBinding Key="Z"
-                Modifiers="Alt"
-                Command="{Binding ViewWordWrapCommand}"/>
-        <KeyBinding Key="Return"
-                Modifiers="Alt+Shift"
-                Command="{Binding ViewFullScreenCommand}"/>
-        <KeyBinding Key="G"
-                Modifiers="Ctrl+Shift"
-                Command="{Binding GitOpenSourceControlCommand}"/>
-        <!-- Preferences > Settings, as in VS Code. -->
-        <KeyBinding Key="OemComma"
-                Modifiers="Ctrl"
-                Command="{Binding PreferencesSettingsCommand}"/>
-
-        <!-- C64U Menu - Load has no shortcut of its own (it used to be Ctrl+F5, freed up for Run
-             Without Debugging below to eliminate the conflict). -->
-        <KeyBinding Key="F5"
-                Modifiers="Ctrl"
-                Command="{Binding ViewModel.C64URunCommand}"/>
-
-        <!-- VICE Menu - see the C64U note above; Load's old Ctrl+Alt+F5 is freed the same way. -->
-        <KeyBinding Key="F5"
-                Modifiers="Ctrl+Alt"
-                Command="{Binding ViewModel.ViceRunCommand}"/>
 
         <!-- Screen Control (Ctrl+1–8) -->
         <KeyBinding Key="D1"
@@ -2094,75 +1988,6 @@
                 Modifiers="Shift"
                 Command="{Binding InsertSpecialCharCommand}"
                 CommandParameter="140"/>
-
-        <!-- Debug (C64U) - unmodified F-keys, matching the C64U menu's own shortcut column. -->
-        <KeyBinding Key="F5"
-                Command="{Binding ViewModel.DebugStartOrContinueOnC64UCommand}"/>
-        <KeyBinding Key="F5"
-                Modifiers="Ctrl+Shift"
-                Command="{Binding ViewModel.DebugRestartOnC64UCommand}"/>
-        <KeyBinding Key="F5"
-                Modifiers="Shift"
-                Command="{Binding ViewModel.DebugStopCommand}"/>
-        <KeyBinding Key="F10"
-                Command="{Binding ViewModel.DebugStepOverCommand}"/>
-        <KeyBinding Key="F11"
-                Command="{Binding ViewModel.DebugStepIntoCommand}"/>
-        <KeyBinding Key="F11"
-                Modifiers="Shift"
-                Command="{Binding ViewModel.DebugStepOutCommand}"/>
-        <KeyBinding Key="F10"
-                Modifiers="Ctrl"
-                Command="{Binding DebugRunToCursorCommand}"/>
-        <KeyBinding Key="F9"
-                Command="{Binding DebugToggleBreakpointCommand}"/>
-        <KeyBinding Key="F9"
-                Modifiers="Ctrl"
-                Command="{Binding DebugToggleBreakpointEnabledCommand}"/>
-        <KeyBinding Key="F9"
-                Modifiers="Ctrl+Shift"
-                Command="{Binding DebugDeleteAllBreakpointsCommand}"/>
-
-        <!-- Debug (VICE) - same actions as the C64U set above, Alt-prefixed throughout, matching
-             the VICE menu's own shortcut column and the established "Alt = VICE" convention
-             already used by Run Without Debugging above. -->
-        <KeyBinding Key="F5"
-                Modifiers="Alt"
-                Command="{Binding ViewModel.DebugStartOrContinueOnViceCommand}"/>
-        <KeyBinding Key="F5"
-                Modifiers="Ctrl+Alt+Shift"
-                Command="{Binding ViewModel.DebugRestartOnViceCommand}"/>
-        <KeyBinding Key="F5"
-                Modifiers="Alt+Shift"
-                Command="{Binding ViewModel.DebugStopCommand}"/>
-        <KeyBinding Key="F10"
-                Modifiers="Alt"
-                Command="{Binding ViewModel.DebugStepOverCommand}"/>
-        <KeyBinding Key="F11"
-                Modifiers="Alt"
-                Command="{Binding ViewModel.DebugStepIntoCommand}"/>
-        <KeyBinding Key="F11"
-                Modifiers="Alt+Shift"
-                Command="{Binding ViewModel.DebugStepOutCommand}"/>
-        <KeyBinding Key="F10"
-                Modifiers="Ctrl+Alt"
-                Command="{Binding DebugRunToCursorCommand}"/>
-        <KeyBinding Key="F9"
-                Modifiers="Alt"
-                Command="{Binding DebugToggleBreakpointCommand}"/>
-        <KeyBinding Key="F9"
-                Modifiers="Ctrl+Alt"
-                Command="{Binding DebugToggleBreakpointEnabledCommand}"/>
-        <KeyBinding Key="F9"
-                Modifiers="Ctrl+Alt+Shift"
-                Command="{Binding DebugDeleteAllBreakpointsCommand}"/>
-
-        <!-- Debug - Pause, same shared command both ways, matching the F5/F9/F10/F11 pattern above. -->
-        <KeyBinding Key="F6"
-                Command="{Binding ViewModel.DebugPauseCommand}"/>
-        <KeyBinding Key="F6"
-                Modifiers="Alt"
-                Command="{Binding ViewModel.DebugPauseCommand}"/>
     </Window.InputBindings>
 
     <DockPanel>
@@ -2170,7 +1995,8 @@
         <StackPanel DockPanel.Dock="Top"
                 Orientation="Horizontal"
                 Background="{DynamicResource ThemeMenuBg}">
-        <Menu Background="{DynamicResource ThemeMenuBg}"
+        <Menu x:Name="MainMenu"
+                Background="{DynamicResource ThemeMenuBg}"
                 Foreground="{DynamicResource ThemeMenuFg}"
                 Height="28">
 
@@ -2182,18 +2008,18 @@
                     </MenuItem.Icon>
                     <MenuItem Header="_Program File (.prg)"
                             Command="{Binding FileNewCommand}"
-                            InputGestureText="Ctrl+N"/>
+                            InputGestureText="{sc:Shortcut File.NewProgram}"/>
                     <MenuItem Header="_BASIC File (.bas)"
                             Command="{Binding FileNewBasCommand}"
-                            InputGestureText="Ctrl+Shift+N"/>
+                            InputGestureText="{sc:Shortcut File.NewBasic}"/>
                     <MenuItem Header="_Assembly File (.asm)"
                             Command="{Binding FileNewAsmCommand}"
-                            InputGestureText="Ctrl+Alt+N"/>
+                            InputGestureText="{sc:Shortcut File.NewAssembly}"/>
                 </MenuItem>
                 <Separator/>
                 <MenuItem Header="_Open File..."
                         Command="{Binding FileOpenCommand}"
-                        InputGestureText="Ctrl+O">
+                        InputGestureText="{sc:Shortcut File.OpenFile}">
                     <MenuItem.Icon>
                         <TextBlock Text="&#xE8E5;"
                                 Style="{StaticResource MenuItemIconText}"/>
@@ -2201,24 +2027,24 @@
                 </MenuItem>
                 <MenuItem Header="Open _Folder..."
                         Command="{Binding FileOpenFolderCommand}"
-                        InputGestureText="Ctrl+K Ctrl+O"/>
+                        InputGestureText="{sc:Shortcut File.OpenFolder}"/>
                 <MenuItem Header="Open _Recent"
                         x:Name="RecentFilesMenuItem"
                         SubmenuOpened="RecentFilesMenuItem_SubmenuOpened">
                     <!-- Filled in by RefreshRecentMenu -->
-                    <MenuItem Header="Reopen Closed _Editor"/>
+                    <MenuItem Header="Reopen Closed _Editor" InputGestureText="{sc:Shortcut File.ReopenClosedEditor}"/>
                 </MenuItem>
                 <Separator/>
                 <MenuItem Header="_Close Editor"
                         Command="{Binding TabCloseCurrentCommand}"
-                        InputGestureText="Ctrl+F4"/>
+                        InputGestureText="{sc:Shortcut File.CloseEditor}"/>
                 <MenuItem Header="Close Fo_lder"
                         Command="{Binding FileCloseFolderCommand}"
-                        InputGestureText="Ctrl+K F"/>
+                        InputGestureText="{sc:Shortcut File.CloseFolder}"/>
                 <Separator/>
                 <MenuItem Header="_Save"
                         Command="{Binding FileSaveCommand}"
-                        InputGestureText="Ctrl+S">
+                        InputGestureText="{sc:Shortcut File.Save}">
                     <MenuItem.Icon>
                         <TextBlock Text="&#xE74E;"
                                 Style="{StaticResource MenuItemIconText}"/>
@@ -2226,7 +2052,7 @@
                 </MenuItem>
                 <MenuItem Header="Save _As..."
                         Command="{Binding FileSaveAsCommand}"
-                        InputGestureText="Ctrl+Shift+S">
+                        InputGestureText="{sc:Shortcut File.SaveAs}">
                     <MenuItem.Icon>
                         <TextBlock Text="&#xE792;"
                                 Style="{StaticResource MenuItemIconText}"/>
@@ -2234,17 +2060,21 @@
                 </MenuItem>
                 <Separator/>
                 <MenuItem Header="_Export..."
-                        Command="{Binding FileExportCommand}"/>
+                        Command="{Binding FileExportCommand}"
+                        InputGestureText="{sc:Shortcut File.Export}"/>
                 <MenuItem Header="_Import..."
-                        Command="{Binding FileImportCommand}"/>
+                        Command="{Binding FileImportCommand}"
+                        InputGestureText="{sc:Shortcut File.Import}"/>
                 <Separator/>
                 <MenuItem Header="Pa_ge Setup..."
-                        Command="{Binding ViewModel.FilePageSetupCommand}"/>
+                        Command="{Binding ViewModel.FilePageSetupCommand}"
+                        InputGestureText="{sc:Shortcut File.PageSetup}"/>
                 <MenuItem Header="Print Pre_view..."
-                        Command="{Binding ViewModel.FilePrintPreviewCommand}"/>
+                        Command="{Binding ViewModel.FilePrintPreviewCommand}"
+                        InputGestureText="{sc:Shortcut File.PrintPreview}"/>
                 <MenuItem Header="_Print..."
                         Command="{Binding ViewModel.FilePrintCommand}"
-                        InputGestureText="Ctrl+P">
+                        InputGestureText="{sc:Shortcut File.Print}">
                     <MenuItem.Icon>
                         <TextBlock Text="&#xE749;"
                                 Style="{StaticResource MenuItemIconText}"/>
@@ -2252,13 +2082,14 @@
                 </MenuItem>
                 <Separator/>
                 <MenuItem Header="E_xit"
-                        Click="FileExit_Click"/>
+                        Click="FileExit_Click"
+                        InputGestureText="{sc:Shortcut File.Exit}"/>
             </MenuItem>
 
             <MenuItem Header="_Edit">
                 <MenuItem Header="_Undo"
                         Command="{Binding EditUndoCommand}"
-                        InputGestureText="Ctrl+Z">
+                        InputGestureText="{sc:Shortcut Edit.Undo}">
                     <MenuItem.Icon>
                         <TextBlock Text="&#xE7A7;"
                                 Style="{StaticResource MenuItemIconText}"/>
@@ -2266,7 +2097,7 @@
                 </MenuItem>
                 <MenuItem Header="_Redo"
                         Command="{Binding EditRedoCommand}"
-                        InputGestureText="Ctrl+Y">
+                        InputGestureText="{sc:Shortcut Edit.Redo}">
                     <MenuItem.Icon>
                         <TextBlock Text="&#xE7A6;"
                                 Style="{StaticResource MenuItemIconText}"/>
@@ -2275,7 +2106,7 @@
                 <Separator/>
                 <MenuItem Header="_Go to Line..."
                         Command="{Binding EditGoToLineCommand}"
-                        InputGestureText="Ctrl+G"/>
+                        InputGestureText="{sc:Shortcut Edit.GoToLine}"/>
                 <Separator/>
                 <MenuItem Header="Cu_t"
                         Command="{Binding EditCutCommand}"
@@ -2304,7 +2135,7 @@
                 <Separator/>
                 <MenuItem Header="_Delete"
                         Command="{Binding EditDeleteCommand}"
-                        InputGestureText="Delete">
+                        InputGestureText="{sc:Shortcut Edit.Delete}">
                     <MenuItem.Icon>
                         <TextBlock Text="&#xE74D;"
                                 Style="{StaticResource MenuItemIconText}"/>
@@ -2313,44 +2144,45 @@
                 <Separator/>
                 <MenuItem Header="Comment _Selection"
                         Command="{Binding EditCommentCommand}"
-                        InputGestureText="Ctrl+K Ctrl+C"/>
+                        InputGestureText="{sc:Shortcut Edit.CommentSelection}"/>
                 <MenuItem Header="U_ncomment Selection"
                         Command="{Binding EditUncommentCommand}"
-                        InputGestureText="Ctrl+K Ctrl+U"/>
+                        InputGestureText="{sc:Shortcut Edit.UncommentSelection}"/>
                 <Separator/>
                 <MenuItem Header="M_ake Uppercase"
                         Command="{Binding EditMakeUppercaseCommand}"
-                        InputGestureText="Ctrl+Shift+U"/>
+                        InputGestureText="{sc:Shortcut Edit.MakeUppercase}"/>
                 <MenuItem Header="Make L_owercase"
-                        Command="{Binding EditMakeLowercaseCommand}"/>
+                        Command="{Binding EditMakeLowercaseCommand}"
+                        InputGestureText="{sc:Shortcut Edit.MakeLowercase}"/>
                 <Separator/>
                 <MenuItem Header="_Lower Case Mode"
                         IsCheckable="True"
                         IsChecked="{Binding ViewModel.IsLowerCaseModeActive, Mode=TwoWay}"
                         IsEnabled="{Binding ViewModel.IsShiftModeApplicable}"
-                        InputGestureText="Ctrl+Shift+L" />
+                        InputGestureText="{sc:Shortcut Edit.LowerCaseMode}" />
                 <Separator/>
                 <MenuItem x:Name="MinifyMenuItem"
                         Header="Minif_y Code"
                         Command="{Binding EditMinifyCommand}"
-                        InputGestureText="Ctrl+M"/>
+                        InputGestureText="{sc:Shortcut Edit.Minify}"/>
                 <MenuItem x:Name="PrettifyMenuItem"
                         Header="Prett_ify Code"
                         Command="{Binding EditPrettifyCommand}"
-                        InputGestureText="Ctrl+Shift+M"/>
+                        InputGestureText="{sc:Shortcut Edit.Prettify}"/>
                 <MenuItem x:Name="RenumberMenuItem"
                         Header="Renu_mber Code"
                         Command="{Binding EditRenumberCommand}"
-                        InputGestureText="Ctrl+R"/>
+                        InputGestureText="{sc:Shortcut Edit.Renumber}"/>
                 <MenuItem x:Name="FormatMenuItem"
                         Header="_Format Code"
                         Command="{Binding EditFormatCommand}"
-                        InputGestureText="Ctrl+K Ctrl+F"
+                        InputGestureText="{sc:Shortcut Edit.Format}"
                         Visibility="Collapsed"/>
                 <Separator/>
                 <MenuItem Header="_Find"
                         Command="{Binding EditFindCommand}"
-                        InputGestureText="Ctrl+F">
+                        InputGestureText="{sc:Shortcut Edit.Find}">
                     <MenuItem.Icon>
                         <TextBlock Text="&#xE721;"
                                 Style="{StaticResource MenuItemIconText}"/>
@@ -2358,20 +2190,20 @@
                 </MenuItem>
                 <MenuItem Header="R_eplace"
                         Command="{Binding EditReplaceCommand}"
-                        InputGestureText="Ctrl+H"/>
+                        InputGestureText="{sc:Shortcut Edit.Replace}"/>
                 <Separator/>
                 <MenuItem Header="Find in _Files"
                         Command="{Binding EditFindInFilesCommand}"
-                        InputGestureText="Ctrl+Shift+F"/>
+                        InputGestureText="{sc:Shortcut Edit.FindInFiles}"/>
                 <MenuItem Header="R_eplace in Files"
                         Command="{Binding EditReplaceInFilesCommand}"
-                        InputGestureText="Ctrl+Shift+H"/>
+                        InputGestureText="{sc:Shortcut Edit.ReplaceInFiles}"/>
             </MenuItem>
 
             <MenuItem Header="_View">
                 <MenuItem Header="F_ull Screen"
                           Command="{Binding ViewFullScreenCommand}"
-                          InputGestureText="Shift+Alt+Enter">
+                          InputGestureText="{sc:Shortcut View.FullScreen}">
                     <MenuItem.Icon>
                         <TextBlock Text="&#xE740;"
                                 Style="{StaticResource MenuItemIconText}"/>
@@ -2380,47 +2212,52 @@
                 <Separator/>
                 <MenuItem Header="_Column Guide"
                           IsCheckable="True"
-                          IsChecked="{Binding ViewModel.ShowColumnGuide, Mode=TwoWay}"/>
+                          IsChecked="{Binding ViewModel.ShowColumnGuide, Mode=TwoWay}"
+                          InputGestureText="{sc:Shortcut View.ColumnGuide}"/>
                 <Separator/>
                 <MenuItem Header="_Primary Side Bar"
                           IsCheckable="True"
                           IsChecked="{Binding ViewModel.IsLeftPanelOpen}"
                           Command="{Binding ViewPrimarySideBarCommand}"
-                          InputGestureText="Ctrl+B"/>
+                          InputGestureText="{sc:Shortcut View.PrimarySideBar}"/>
                 <MenuItem Header="_Secondary Side Bar"
                           IsCheckable="True"
                           IsChecked="{Binding ViewModel.IsRightPanelOpen}"
                           Command="{Binding ViewSecondarySideBarCommand}"
-                          InputGestureText="Ctrl+Alt+B"/>
+                          InputGestureText="{sc:Shortcut View.SecondarySideBar}"/>
                 <Separator/>
                 <MenuItem Header="_Explorer"
                           Command="{Binding ViewExplorerCommand}"
-                          InputGestureText="Ctrl+Shift+E"/>
+                          InputGestureText="{sc:Shortcut View.Explorer}"/>
                 <MenuItem Header="_Variables"
                           IsCheckable="False"
                           IsChecked="{Binding IsChecked, ElementName=VariablesToggle, Mode=OneWay}"
                           Command="{Binding ViewVariablesCommand}"
-                          InputGestureText="Ctrl+Alt+V"/>
+                          InputGestureText="{sc:Shortcut View.Variables}"/>
                 <MenuItem Header="_Debug Panel"
                           IsCheckable="True"
-                          IsChecked="{Binding ViewModel.IsDebugPanelActive, Mode=TwoWay}"/>
+                          IsChecked="{Binding ViewModel.IsDebugPanelActive, Mode=TwoWay}"
+                          InputGestureText="{sc:Shortcut View.DebugPanel}"/>
                 <MenuItem Header="E_rrors Panel"
                           IsCheckable="True"
-                          IsChecked="{Binding ViewModel.IsErrorsPanelActive, Mode=TwoWay}"/>
+                          IsChecked="{Binding ViewModel.IsErrorsPanelActive, Mode=TwoWay}"
+                          InputGestureText="{sc:Shortcut View.ErrorsPanel}"/>
                 <Separator/>
                 <MenuItem Header="_Word Wrap"
                           IsCheckable="True"
                           IsChecked="{Binding ViewModel.WordWrap, Mode=TwoWay}"
-                          InputGestureText="Alt+Z"/>
+                          InputGestureText="{sc:Shortcut View.WordWrap}"/>
                 <Separator/>
                 <MenuItem Header="Code S_tatistics"
-                          Command="{Binding ViewCodeStatisticsCommand}"/>
+                          Command="{Binding ViewCodeStatisticsCommand}"
+                          InputGestureText="{sc:Shortcut View.CodeStatistics}"/>
             </MenuItem>
 
             <MenuItem x:Name="GitMenu"
                     Header="_Git">
                 <MenuItem Header="C_lone Repository..."
-                        Command="{Binding GitCloneCommand}">
+                        Command="{Binding GitCloneCommand}"
+                        InputGestureText="{sc:Shortcut Git.Clone}">
                     <MenuItem.Icon>
                         <TextBlock Text="&#xE896;"
                                 Style="{StaticResource MenuItemIconText}"/>
@@ -2441,7 +2278,7 @@
                 <Separator/>
                 <MenuItem Header="_Commit or Stash..."
                         Command="{Binding GitOpenSourceControlCommand}"
-                        InputGestureText="Ctrl+Shift+G">
+                        InputGestureText="{sc:Shortcut Git.CommitOrStash}">
                     <MenuItem.Icon>
                         <TextBlock Text="&#xE73E;"
                                 Style="{StaticResource MenuItemIconText}"/>
@@ -2454,81 +2291,104 @@
                                 Style="{StaticResource GitMenuIconPath}"/>
                     </MenuItem.Icon>
                     <MenuItem Header="Stash _All Changes..."
-                            Command="{Binding GitStashAllCommand}"/>
+                            Command="{Binding GitStashAllCommand}"
+                            InputGestureText="{sc:Shortcut Git.StashAll}"/>
                     <MenuItem Header="Stash _Staged Changes..."
-                            Command="{Binding GitStashStagedCommand}"/>
+                            Command="{Binding GitStashStagedCommand}"
+                            InputGestureText="{sc:Shortcut Git.StashStaged}"/>
                     <MenuItem Header="Stash _Unstaged Changes..."
-                            Command="{Binding GitStashUnstagedCommand}"/>
+                            Command="{Binding GitStashUnstagedCommand}"
+                            InputGestureText="{sc:Shortcut Git.StashUnstaged}"/>
                     <Separator/>
                     <MenuItem Header="_Apply Latest Stash"
-                            Command="{Binding GitApplyLatestStashCommand}"/>
+                            Command="{Binding GitApplyLatestStashCommand}"
+                            InputGestureText="{sc:Shortcut Git.ApplyLatestStash}"/>
                     <MenuItem Header="_Pop Latest Stash"
-                            Command="{Binding GitPopStashCommand}"/>
+                            Command="{Binding GitPopStashCommand}"
+                            InputGestureText="{sc:Shortcut Git.PopLatestStash}"/>
                     <Separator/>
                     <MenuItem Header="_Drop All Stashes..."
-                            Command="{Binding GitDropAllStashesCommand}"/>
+                            Command="{Binding GitDropAllStashesCommand}"
+                            InputGestureText="{sc:Shortcut Git.DropAllStashes}"/>
                 </MenuItem>
                 <Separator/>
                 <MenuItem Header="_Fetch"
-                        Command="{Binding GitFetchCommand}"/>
+                        Command="{Binding GitFetchCommand}"
+                        InputGestureText="{sc:Shortcut Git.Fetch}"/>
                 <MenuItem Header="P_ull"
-                        Command="{Binding GitPullCommand}">
+                        Command="{Binding GitPullCommand}"
+                        InputGestureText="{sc:Shortcut Git.Pull}">
                     <MenuItem.Icon>
                         <TextBlock Text="&#xE74B;"
                                 Style="{StaticResource MenuItemIconText}"/>
                     </MenuItem.Icon>
                 </MenuItem>
                 <MenuItem Header="Pu_sh"
-                        Command="{Binding GitPushCommand}">
+                        Command="{Binding GitPushCommand}"
+                        InputGestureText="{sc:Shortcut Git.Push}">
                     <MenuItem.Icon>
                         <TextBlock Text="&#xE74A;"
                                 Style="{StaticResource MenuItemIconText}"/>
                     </MenuItem.Icon>
                 </MenuItem>
                 <MenuItem Header="S_ync"
-                        Command="{Binding GitSyncCommand}">
+                        Command="{Binding GitSyncCommand}"
+                        InputGestureText="{sc:Shortcut Git.Sync}">
                     <MenuItem.Icon>
                         <TextBlock Text="&#xE895;"
                                 Style="{StaticResource MenuItemIconText}"/>
                     </MenuItem.Icon>
                 </MenuItem>
                 <MenuItem Header="_Publish Branch..."
-                        Command="{Binding GitPublishBranchCommand}"/>
+                        Command="{Binding GitPublishBranchCommand}"
+                        InputGestureText="{sc:Shortcut Git.PublishBranch}"/>
                 <Separator/>
                 <MenuItem Header="_New Branch..."
-                        Command="{Binding GitNewBranchCommand}">
+                        Command="{Binding GitNewBranchCommand}"
+                        InputGestureText="{sc:Shortcut Git.NewBranch}">
                     <MenuItem.Icon>
                         <Path Data="{StaticResource GitBranchGeometry}"
                                 Style="{StaticResource GitMenuIconPath}"/>
                     </MenuItem.Icon>
                 </MenuItem>
                 <MenuItem Header="S_witch Branch..."
-                        Command="{Binding GitSwitchBranchCommand}"/>
+                        Command="{Binding GitSwitchBranchCommand}"
+                        InputGestureText="{sc:Shortcut Git.SwitchBranch}"/>
                 <MenuItem Header="_Merge Branch..."
-                        Command="{Binding GitMergeBranchCommand}"/>
+                        Command="{Binding GitMergeBranchCommand}"
+                        InputGestureText="{sc:Shortcut Git.MergeBranch}"/>
                 <MenuItem Header="Ab_ort Merge"
-                        Command="{Binding GitAbortMergeCommand}"/>
+                        Command="{Binding GitAbortMergeCommand}"
+                        InputGestureText="{sc:Shortcut Git.AbortMerge}"/>
                 <MenuItem Header="Manage _Branches..."
-                        Command="{Binding GitManageBranchesCommand}"/>
+                        Command="{Binding GitManageBranchesCommand}"
+                        InputGestureText="{sc:Shortcut Git.ManageBranches}"/>
                 <Separator/>
                 <MenuItem Header="Git_Hub">
                     <MenuItem Header="Open _Repository on GitHub"
-                            Command="{Binding GitOpenRepositoryOnGitHubCommand}"/>
+                            Command="{Binding GitOpenRepositoryOnGitHubCommand}"
+                            InputGestureText="{sc:Shortcut Git.OpenRepositoryOnGitHub}"/>
                     <MenuItem Header="Open _File on GitHub"
-                            Command="{Binding GitOpenFileOnGitHubCommand}"/>
+                            Command="{Binding GitOpenFileOnGitHubCommand}"
+                            InputGestureText="{sc:Shortcut Git.OpenFileOnGitHub}"/>
                     <MenuItem Header="Copy _Permalink"
-                            Command="{Binding GitCopyGitHubPermalinkCommand}"/>
+                            Command="{Binding GitCopyGitHubPermalinkCommand}"
+                            InputGestureText="{sc:Shortcut Git.CopyPermalink}"/>
                     <Separator/>
                     <MenuItem Header="View Pull Re_quests"
-                            Command="{Binding GitViewPullRequestsCommand}"/>
+                            Command="{Binding GitViewPullRequestsCommand}"
+                            InputGestureText="{sc:Shortcut Git.ViewPullRequests}"/>
                     <MenuItem Header="_Create Pull Request"
-                            Command="{Binding GitCreatePullRequestCommand}"/>
+                            Command="{Binding GitCreatePullRequestCommand}"
+                            InputGestureText="{sc:Shortcut Git.CreatePullRequest}"/>
                     <MenuItem Header="View _Issues"
-                            Command="{Binding GitViewIssuesCommand}"/>
+                            Command="{Binding GitViewIssuesCommand}"
+                            InputGestureText="{sc:Shortcut Git.ViewIssues}"/>
                 </MenuItem>
                 <Separator/>
                 <MenuItem Header="_Refresh"
-                        Command="{Binding GitRefreshCommand}">
+                        Command="{Binding GitRefreshCommand}"
+                        InputGestureText="{sc:Shortcut Git.Refresh}">
                     <MenuItem.Icon>
                         <TextBlock Text="&#xE72C;"
                                 Style="{StaticResource MenuItemIconText}"/>
@@ -2536,14 +2396,16 @@
                 </MenuItem>
                 <Separator/>
                 <MenuItem Header="Open in File _Explorer"
-                        Command="{Binding GitOpenInFileExplorerCommand}">
+                        Command="{Binding GitOpenInFileExplorerCommand}"
+                        InputGestureText="{sc:Shortcut Git.OpenInFileExplorer}">
                     <MenuItem.Icon>
                         <TextBlock Text="&#xE838;"
                                 Style="{StaticResource MenuItemIconText}"/>
                     </MenuItem.Icon>
                 </MenuItem>
                 <MenuItem Header="Open in _Terminal"
-                        Command="{Binding GitOpenInTerminalCommand}">
+                        Command="{Binding GitOpenInTerminalCommand}"
+                        InputGestureText="{sc:Shortcut Git.OpenInTerminal}">
                     <MenuItem.Icon>
                         <TextBlock Text="&#xE756;"
                                 Style="{StaticResource MenuItemIconText}"/>
@@ -2552,12 +2414,15 @@
                 <Separator/>
                 <MenuItem x:Name="GitInitMenuItem"
                         Header="_Initialize Repository"
-                        Command="{Binding GitInitCommand}"/>
+                        Command="{Binding GitInitCommand}"
+                        InputGestureText="{sc:Shortcut Git.InitializeRepository}"/>
                 <MenuItem Header="Mana_ge Remotes..."
-                        Command="{Binding GitManageRemotesCommand}"/>
+                        Command="{Binding GitManageRemotesCommand}"
+                        InputGestureText="{sc:Shortcut Git.ManageRemotes}"/>
                 <Separator/>
                 <MenuItem Header="_Settings..."
-                        Command="{Binding GitSettingsCommand}">
+                        Command="{Binding GitSettingsCommand}"
+                        InputGestureText="{sc:Shortcut Git.Settings}">
                     <MenuItem.Icon>
                         <TextBlock Text="&#xE713;"
                                 Style="{StaticResource MenuItemIconText}"/>
@@ -2568,10 +2433,11 @@
             <MenuItem Header="C64_U"
                     Visibility="{Binding ViewModel.ShowC64UMenu, Converter={StaticResource BoolToVisibility}}">
                 <MenuItem Header="_Load"
-                        Command="{Binding ViewModel.C64UTransferCommand}"/>
+                        Command="{Binding ViewModel.C64UTransferCommand}"
+                        InputGestureText="{sc:Shortcut C64U.Load}"/>
                 <MenuItem Header="Start _Without Debugging"
                         Command="{Binding ViewModel.C64URunCommand}"
-                        InputGestureText="Ctrl+F5">
+                        InputGestureText="{sc:Shortcut C64U.StartWithoutDebugging}">
                     <MenuItem.Icon>
                         <TextBlock Text="&#xE768;"
                                 Style="{StaticResource MenuItemIconText}"/>
@@ -2580,7 +2446,7 @@
                 <Separator/>
                 <MenuItem Header="_Start Debugging / Continue"
                         Command="{Binding ViewModel.DebugStartOrContinueOnC64UCommand}"
-                        InputGestureText="F5">
+                        InputGestureText="{sc:Shortcut C64U.StartDebugging}">
                     <MenuItem.Icon>
                         <TextBlock Text="&#xF5B0;"
                                 Style="{StaticResource MenuItemIconText}"/>
@@ -2588,58 +2454,64 @@
                 </MenuItem>
                 <MenuItem Header="_Pause"
                         Command="{Binding ViewModel.DebugPauseCommand}"
-                        InputGestureText="F6"/>
+                        InputGestureText="{sc:Shortcut C64U.Pause}"/>
                 <MenuItem Header="Restart De_bugging"
                         Command="{Binding ViewModel.DebugRestartOnC64UCommand}"
-                        InputGestureText="Ctrl+Shift+F5"/>
+                        InputGestureText="{sc:Shortcut C64U.RestartDebugging}"/>
                 <MenuItem Header="Sto_p Debugging"
                         Command="{Binding ViewModel.DebugStopCommand}"
-                        InputGestureText="Shift+F5"/>
+                        InputGestureText="{sc:Shortcut C64U.StopDebugging}"/>
                 <Separator/>
                 <MenuItem Header="Step _Over"
                         Command="{Binding ViewModel.DebugStepOverCommand}"
-                        InputGestureText="F10"/>
+                        InputGestureText="{sc:Shortcut C64U.StepOver}"/>
                 <MenuItem Header="Step _Into"
                         Command="{Binding ViewModel.DebugStepIntoCommand}"
-                        InputGestureText="F11"/>
+                        InputGestureText="{sc:Shortcut C64U.StepInto}"/>
                 <MenuItem Header="Step O_ut"
                         Command="{Binding ViewModel.DebugStepOutCommand}"
-                        InputGestureText="Shift+F11"/>
+                        InputGestureText="{sc:Shortcut C64U.StepOut}"/>
                 <MenuItem Header="R_un to Cursor"
                         Command="{Binding DebugRunToCursorCommand}"
-                        InputGestureText="Ctrl+F10"/>
+                        InputGestureText="{sc:Shortcut C64U.RunToCursor}"/>
                 <Separator/>
                 <MenuItem Header="_Toggle Breakpoint"
                         Command="{Binding DebugToggleBreakpointCommand}"
-                        InputGestureText="F9"/>
+                        InputGestureText="{sc:Shortcut C64U.ToggleBreakpoint}"/>
                 <MenuItem Header="_Enable/Disable Breakpoint"
                         Command="{Binding DebugToggleBreakpointEnabledCommand}"
-                        InputGestureText="Ctrl+F9"/>
+                        InputGestureText="{sc:Shortcut C64U.EnableDisableBreakpoint}"/>
                 <MenuItem Header="_Delete All Breakpoints"
                         Command="{Binding DebugDeleteAllBreakpointsCommand}"
-                        InputGestureText="Ctrl+Shift+F9"/>
+                        InputGestureText="{sc:Shortcut C64U.DeleteAllBreakpoints}"/>
                 <Separator/>
                 <MenuItem Header="R_eset"
-                        Command="{Binding ViewModel.C64UResetCommand}"/>
+                        Command="{Binding ViewModel.C64UResetCommand}"
+                        InputGestureText="{sc:Shortcut C64U.Reset}"/>
                 <MenuItem Header="Re_boot"
-                        Command="{Binding ViewModel.C64URebootCommand}"/>
+                        Command="{Binding ViewModel.C64URebootCommand}"
+                        InputGestureText="{sc:Shortcut C64U.Reboot}"/>
                 <MenuItem Header="Power _Off"
-                        Command="{Binding ViewModel.C64UPowerOffCommand}"/>
+                        Command="{Binding ViewModel.C64UPowerOffCommand}"
+                        InputGestureText="{sc:Shortcut C64U.PowerOff}"/>
                 <Separator/>
                 <MenuItem Header="_Disassemble at..."
-                        Click="C64UDisassemble_Click"/>
+                        Click="C64UDisassemble_Click"
+                        InputGestureText="{sc:Shortcut C64U.DisassembleAt}"/>
                 <Separator/>
                 <MenuItem Header="_About My C64U"
-                        Command="{Binding ViewModel.C64USystemInfoCommand}"/>
+                        Command="{Binding ViewModel.C64USystemInfoCommand}"
+                        InputGestureText="{sc:Shortcut C64U.About}"/>
             </MenuItem>
 
             <MenuItem Header="VI_CE"
                     Visibility="{Binding ViewModel.ShowViceMenu, Converter={StaticResource BoolToVisibility}}">
                 <MenuItem Header="_Load"
-                        Command="{Binding ViewModel.ViceTransferCommand}"/>
+                        Command="{Binding ViewModel.ViceTransferCommand}"
+                        InputGestureText="{sc:Shortcut VICE.Load}"/>
                 <MenuItem Header="Start _Without Debugging"
                         Command="{Binding ViewModel.ViceRunCommand}"
-                        InputGestureText="Ctrl+Alt+F5">
+                        InputGestureText="{sc:Shortcut VICE.StartWithoutDebugging}">
                     <MenuItem.Icon>
                         <TextBlock Text="&#xE768;"
                                 Style="{StaticResource MenuItemIconText}"/>
@@ -2648,7 +2520,7 @@
                 <Separator/>
                 <MenuItem Header="_Start Debugging / Continue"
                         Command="{Binding ViewModel.DebugStartOrContinueOnViceCommand}"
-                        InputGestureText="Alt+F5">
+                        InputGestureText="{sc:Shortcut VICE.StartDebugging}">
                     <MenuItem.Icon>
                         <TextBlock Text="&#xF5B0;"
                                 Style="{StaticResource MenuItemIconText}"/>
@@ -2656,72 +2528,82 @@
                 </MenuItem>
                 <MenuItem Header="_Pause"
                         Command="{Binding ViewModel.DebugPauseCommand}"
-                        InputGestureText="Alt+F6"/>
+                        InputGestureText="{sc:Shortcut VICE.Pause}"/>
                 <MenuItem Header="Restart De_bugging"
                         Command="{Binding ViewModel.DebugRestartOnViceCommand}"
-                        InputGestureText="Ctrl+Alt+Shift+F5"/>
+                        InputGestureText="{sc:Shortcut VICE.RestartDebugging}"/>
                 <MenuItem Header="Sto_p Debugging"
                         Command="{Binding ViewModel.DebugStopCommand}"
-                        InputGestureText="Alt+Shift+F5"/>
+                        InputGestureText="{sc:Shortcut VICE.StopDebugging}"/>
                 <Separator/>
                 <MenuItem Header="Step _Over"
                         Command="{Binding ViewModel.DebugStepOverCommand}"
-                        InputGestureText="Alt+F10"/>
+                        InputGestureText="{sc:Shortcut VICE.StepOver}"/>
                 <MenuItem Header="Step _Into"
                         Command="{Binding ViewModel.DebugStepIntoCommand}"
-                        InputGestureText="Alt+F11"/>
+                        InputGestureText="{sc:Shortcut VICE.StepInto}"/>
                 <MenuItem Header="Step O_ut"
                         Command="{Binding ViewModel.DebugStepOutCommand}"
-                        InputGestureText="Alt+Shift+F11"/>
+                        InputGestureText="{sc:Shortcut VICE.StepOut}"/>
                 <MenuItem Header="R_un to Cursor"
                         Command="{Binding DebugRunToCursorCommand}"
-                        InputGestureText="Ctrl+Alt+F10"/>
+                        InputGestureText="{sc:Shortcut VICE.RunToCursor}"/>
                 <Separator/>
                 <MenuItem Header="_Toggle Breakpoint"
                         Command="{Binding DebugToggleBreakpointCommand}"
-                        InputGestureText="Alt+F9"/>
+                        InputGestureText="{sc:Shortcut VICE.ToggleBreakpoint}"/>
                 <MenuItem Header="_Enable/Disable Breakpoint"
                         Command="{Binding DebugToggleBreakpointEnabledCommand}"
-                        InputGestureText="Ctrl+Alt+F9"/>
+                        InputGestureText="{sc:Shortcut VICE.EnableDisableBreakpoint}"/>
                 <MenuItem Header="_Delete All Breakpoints"
                         Command="{Binding DebugDeleteAllBreakpointsCommand}"
-                        InputGestureText="Ctrl+Alt+Shift+F9"/>
+                        InputGestureText="{sc:Shortcut VICE.DeleteAllBreakpoints}"/>
                 <Separator/>
                 <MenuItem Header="R_eset"
-                        Command="{Binding ViewModel.ViceResetCommand}"/>
+                        Command="{Binding ViewModel.ViceResetCommand}"
+                        InputGestureText="{sc:Shortcut VICE.Reset}"/>
                 <MenuItem Header="Re_boot"
-                        Command="{Binding ViewModel.ViceRebootCommand}"/>
+                        Command="{Binding ViewModel.ViceRebootCommand}"
+                        InputGestureText="{sc:Shortcut VICE.Reboot}"/>
                 <MenuItem Header="Power _Off"
-                        Command="{Binding ViewModel.VicePowerOffCommand}"/>
+                        Command="{Binding ViewModel.VicePowerOffCommand}"
+                        InputGestureText="{sc:Shortcut VICE.PowerOff}"/>
                 <Separator/>
                 <MenuItem Header="_Disassemble at..."
-                        Click="ViceDisassemble_Click"/>
+                        Click="ViceDisassemble_Click"
+                        InputGestureText="{sc:Shortcut VICE.DisassembleAt}"/>
                 <Separator/>
                 <MenuItem Header="_About VICE"
-                        Command="{Binding ViewModel.ViceSystemInfoCommand}"/>
+                        Command="{Binding ViewModel.ViceSystemInfoCommand}"
+                        InputGestureText="{sc:Shortcut VICE.About}"/>
             </MenuItem>
 
             <MenuItem Header="_Preferences">
                 <MenuItem Header="Show Status _Bar"
                           IsCheckable="True"
-                          IsChecked="{Binding ViewModel.ShowStatusBar, Mode=TwoWay}"/>
+                          IsChecked="{Binding ViewModel.ShowStatusBar, Mode=TwoWay}"
+                          InputGestureText="{sc:Shortcut Preferences.ShowStatusBar}"/>
                 <Separator/>
                 <MenuItem Header="_Settings..."
                         Command="{Binding PreferencesSettingsCommand}"
-                        InputGestureText="Ctrl+,"/>
+                        InputGestureText="{sc:Shortcut Preferences.Settings}"/>
             </MenuItem>
 
             <MenuItem Header="_Help">
                 <MenuItem Header="Visit READYCode on _GitHub"
-                        Command="{Binding ViewModel.HelpGitHubCommand}"/>
+                        Command="{Binding ViewModel.HelpGitHubCommand}"
+                        InputGestureText="{sc:Shortcut Help.GitHub}"/>
                 <MenuItem Header="View Online _Docs"
-                        Command="{Binding ViewModel.HelpDocsCommand}"/>
+                        Command="{Binding ViewModel.HelpDocsCommand}"
+                        InputGestureText="{sc:Shortcut Help.Docs}"/>
                 <Separator/>
                 <MenuItem Header="_Copy Diagnostic Info"
-                        Command="{Binding ViewModel.HelpCopyDiagnosticInfoCommand}"/>
+                        Command="{Binding ViewModel.HelpCopyDiagnosticInfoCommand}"
+                        InputGestureText="{sc:Shortcut Help.CopyDiagnosticInfo}"/>
                 <Separator/>
                 <MenuItem Header="_About READYCode"
-                        Command="{Binding ViewModel.HelpAboutCommand}"/>
+                        Command="{Binding ViewModel.HelpAboutCommand}"
+                        InputGestureText="{sc:Shortcut Help.About}"/>
             </MenuItem>
 
         </Menu>
@@ -2731,7 +2613,7 @@
         <Button x:Name="ExitFullScreenButton"
                 Command="{Binding ViewFullScreenCommand}"
                 Visibility="{Binding ViewModel.IsFullScreen, Converter={StaticResource BoolToVisibility}}"
-                ToolTip="Exit Full Screen (Shift+Alt+Enter)"
+                ToolTip="{sc:Shortcut View.FullScreen, Label='Exit Full Screen'}"
                 Foreground="{DynamicResource ThemeMenuFg}"
                 Cursor="Hand"
                 Margin="6,2,0,2"
@@ -3093,7 +2975,7 @@
                     </ToggleButton>
                     <ToggleButton x:Name="SearchToggle"
                                   Style="{StaticResource ActivityBarButton}"
-                                  ToolTip="Search (Ctrl+Shift+F)"
+                                  ToolTip="{sc:Shortcut Edit.FindInFiles, Label=Search}"
                                   Click="SearchToggle_Click">
                         <TextBlock Text="&#xE721;"
                                 FontFamily="Segoe MDL2 Assets"
@@ -3102,7 +2984,7 @@
                     </ToggleButton>
                     <ToggleButton x:Name="SourceControlToggle"
                                   Style="{StaticResource ActivityBarButton}"
-                                  ToolTip="Source Control (Ctrl+Shift+G)"
+                                  ToolTip="{sc:Shortcut Git.CommitOrStash, Label='Source Control'}"
                                   AutomationProperties.Name="Source Control"
                                   Click="SourceControlToggle_Click">
                         <Grid Width="30"
@@ -8194,7 +8076,7 @@
                 <StackPanel VerticalAlignment="Top">
                     <ToggleButton x:Name="VariablesToggle"
                                   Style="{StaticResource ActivityBarButtonRight}"
-                                  ToolTip="Variables (Ctrl+Alt+V)"
+                                  ToolTip="{sc:Shortcut View.Variables, Label=Variables}"
                                   AutomationProperties.Name="Variables"
                                   Click="VariablesToggle_Click">
                         <!-- {x}: the usual "variable" mark -->

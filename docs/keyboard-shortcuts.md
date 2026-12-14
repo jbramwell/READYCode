@@ -2,6 +2,8 @@
 
 A reference for every keyboard shortcut in READYCode, grouped by category. Most are also available from the menu bar or a right-click context menu if you would rather not memorize them.
 
+These are the shortcuts in the **Default** profile. You can change the shortcut for any menu command, or give one to a command that has none, in **Preferences > Settings > Application > Keyboard Shortcuts** (see [Preferences](preferences.md#application--keyboard-shortcuts)); the menus always show the shortcuts in use. Cut, Copy and Paste (Ctrl+X, Ctrl+C, Ctrl+V), the Quick Keys, and keys that work inside one panel (such as F2 to rename in the Explorer) can't be changed.
+
 ## File
 
 | Shortcut | Action |
@@ -43,6 +45,8 @@ A reference for every keyboard shortcut in READYCode, grouped by category. Most 
 | --- | --- |
 | Ctrl+F | Find |
 | Ctrl+H | Replace |
+| F3 | Find Next (reopens the Find bar with the last search if it's closed) |
+| Shift+F3 | Find Previous (while the Find bar is open) |
 | Ctrl+Shift+F | Find in Files |
 | Ctrl+Shift+H | Replace in Files |
 | Ctrl+G | Go to Line... |
@@ -66,7 +70,7 @@ A reference for every keyboard shortcut in READYCode, grouped by category. Most 
 | Ctrl+Alt+B | Toggle Secondary Side Bar |
 | Ctrl+Shift+E | Show Explorer |
 | Ctrl+Shift+G | Show Source Control |
-| Shift+Alt+Enter | Toggle Full Screen |
+| Alt+Shift+Enter | Toggle Full Screen |
 | Ctrl+, | Open Settings (Preferences > Settings) |
 | Ctrl+Alt+V | Show or hide the Variables panel (Symbols for assembly files) in the secondary side bar |
 | Alt+Z | Toggle Word Wrap |

@@ -9,6 +9,17 @@ READYCode's settings live in one place: **Preferences > Settings...** (Ctrl+,), 
 - **Restore previous session** - whether previously open tabs (and which ones were in Hex Editor mode) are reopened automatically the next time you launch READYCode.
 - **Theme** - Light, Dark, or a Commodore-64-palette theme, switchable at any time without restarting.
 
+## Application > Keyboard Shortcuts
+
+Change the keyboard shortcut for any menu command, and keep sets of shortcuts as named **profiles**.
+
+- **Profile** - **Default** has READYCode's own shortcuts (listed in [Keyboard Shortcuts](keyboard-shortcuts.md)). It can't be changed, so you can always switch back to it. **New...** creates a profile that starts with the selected profile's shortcuts; **Rename...**, **Delete** and **Reset All** (every command back to its default) work on the selected profile. Changing a shortcut while Default is selected asks for a name and creates a new profile for the change.
+- **Shortcuts** - every command, grouped by menu. Shortcuts that differ from Default are highlighted. **Search** matches a command's name or its shortcut (try `Ctrl+Shift`).
+- **Changing a shortcut** - select a command, click in the box below the list and press the keys, then click **Assign**. For a two-step shortcut such as Ctrl+K Ctrl+O, press the second keys within two seconds of the first. **Remove** leaves the command with no shortcut, and **Reset** gives it its default again.
+- If the keys are already another command's shortcut, READYCode asks before moving them. Some keys can't be used: letters, numbers and other typing keys without Ctrl or Alt (function keys and Delete are fine), keys the editor uses for moving around and editing (arrows, Home, End, Page Up/Down, Backspace, Tab, Space, Enter, Insert), Windows-key combinations, Cut/Copy/Paste, Select All (Ctrl+A), the Quick Keys, Ctrl+Tab, and Alt with a menu's underlined letter (Alt+F opens the File menu).
+
+Your changes take effect when you click **OK**.
+
 ## Text Editor > General
 
 - **Editor font size** - adjustable from 6 to 72, shared by the BASIC/Assembly editor, the Disassembler, and the Hex Editor.

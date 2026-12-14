@@ -338,6 +338,9 @@
                         <TreeViewItem Header="General"
                                       Tag="app-general"
                                       x:Name="TreeAppGeneral"/>
+                        <TreeViewItem Header="Keyboard Shortcuts"
+                                      Tag="keyboard-shortcuts"
+                                      x:Name="TreeKeyboardShortcuts"/>
                     </TreeViewItem>
                     <TreeViewItem Header="Text Editor"
                                   Tag="general"
@@ -833,7 +836,7 @@
                                               Margin="0,0,0,4"
                                               IsChecked="{Binding GitEnabled}"/>
                                     <TextBlock Style="{StaticResource SettingDesc}"
-                                               Text="Shows the Source Control panel (Ctrl+Shift+G), the current branch in the status bar, and changed files in the Explorer when the open folder is a Git repository. Requires Git for Windows."/>
+                                               Text="Shows the Source Control panel, the current branch in the status bar, and changed files in the Explorer when the open folder is a Git repository. Requires Git for Windows."/>
                                 </StackPanel>
                             </Border>
 
@@ -968,6 +971,218 @@
                                               IsChecked="{Binding GitHideGitFolder}"/>
                                     <TextBlock Style="{StaticResource SettingDesc}"
                                                Text="The .git folder is where Git keeps your repository's history and settings. Editing or deleting files in it can damage the repository."/>
+                                </StackPanel>
+                            </Border>
+
+                        </StackPanel>
+
+                        <!-- ── Application > Keyboard Shortcuts ── -->
+                        <StackPanel x:Name="PanelKeyboardShortcuts"
+                                    Margin="24,20,24,20"
+                                    Visibility="Collapsed"
+                                    DataContext="{Binding KeyboardShortcuts}">
+
+                            <TextBlock Style="{StaticResource SectionBreadcrumb}"
+                                       Text="Application  ›  Keyboard Shortcuts"/>
+
+                            <Border Style="{StaticResource SettingRow}">
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource SettingLabel}"
+                                               Text="Profile"/>
+                                    <TextBlock Style="{StaticResource SettingDesc}"
+                                               Text="A profile is a named set of shortcuts. Default has READYCode's own shortcuts and can't be changed, so you can always switch back to it. Changing a shortcut while Default is selected creates a new profile."/>
+                                    <ItemsControl x:Name="ShortcutProfileList"
+                                                  ItemsSource="{Binding ProfileOptions}"
+                                                  Margin="0,0,0,8">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <RadioButton Content="{Binding Name}"
+                                                             GroupName="ShortcutProfile"
+                                                             IsChecked="{Binding IsActive, Mode=TwoWay}"
+                                                             FontSize="12"
+                                                             Margin="0,0,0,6"/>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button x:Name="NewShortcutProfileButton"
+                                                Content="New..."
+                                                ToolTip="Create a profile that starts with the selected profile's shortcuts"
+                                                Click="NewShortcutProfile_Click"/>
+                                        <Button x:Name="RenameShortcutProfileButton"
+                                                Content="Rename..."
+                                                Margin="8,0,0,0"
+                                                IsEnabled="{Binding CanEditProfile}"
+                                                Click="RenameShortcutProfile_Click"/>
+                                        <Button x:Name="DeleteShortcutProfileButton"
+                                                Content="Delete"
+                                                Margin="8,0,0,0"
+                                                IsEnabled="{Binding CanEditProfile}"
+                                                Click="DeleteShortcutProfile_Click"/>
+                                        <Button x:Name="ResetAllShortcutsButton"
+                                                Content="Reset All"
+                                                Margin="8,0,0,0"
+                                                ToolTip="Give every command in this profile its default shortcut again"
+                                                IsEnabled="{Binding CanEditProfile}"
+                                                Click="ResetAllShortcuts_Click"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource SettingRowLast}">
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource SettingLabel}"
+                                               Text="Shortcuts"/>
+                                    <TextBlock Style="{StaticResource SettingDesc}"
+                                               Text="Select a command, click in the box below it and press the new shortcut. For a two-step shortcut such as Ctrl+K Ctrl+O, press the second keys within two seconds. Cut, Copy, Paste and the Quick Keys can't be changed."/>
+                                    <Grid Margin="0,0,0,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="Search"
+                                                   Style="{StaticResource SettingInlineLabel}"
+                                                   Margin="0,0,8,0"/>
+                                        <TextBox x:Name="ShortcutSearchBox"
+                                                 Grid.Column="1"
+                                                 VerticalContentAlignment="Center"
+                                                 AutomationProperties.Name="Search commands and shortcuts"
+                                                 ToolTip="Type part of a command's name, or a shortcut such as Ctrl+Shift"
+                                                 Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"/>
+                                    </Grid>
+                                    <ListBox x:Name="ShortcutList"
+                                             Height="260"
+                                             BorderThickness="1"
+                                             BorderBrush="{DynamicResource ThemeSettingsDivider}"
+                                             Background="{DynamicResource ThemeSettingsInputBg}"
+                                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                             VirtualizingPanel.IsVirtualizingWhenGrouping="True"
+                                             AutomationProperties.Name="Commands"
+                                             ItemsSource="{Binding RowsView}"
+                                             SelectedItem="{Binding SelectedRow}">
+                                        <ListBox.GroupStyle>
+                                            <GroupStyle>
+                                                <GroupStyle.HeaderTemplate>
+                                                    <DataTemplate>
+                                                        <TextBlock Text="{Binding Name}"
+                                                                   FontSize="11"
+                                                                   FontWeight="SemiBold"
+                                                                   Margin="6,8,0,2"
+                                                                   Foreground="{DynamicResource ThemeSettingsDescFg}"/>
+                                                    </DataTemplate>
+                                                </GroupStyle.HeaderTemplate>
+                                            </GroupStyle>
+                                        </ListBox.GroupStyle>
+                                        <ListBox.ItemContainerStyle>
+                                            <Style TargetType="ListBoxItem">
+                                                <Setter Property="AutomationProperties.Name" Value="{Binding Name}"/>
+                                                <Setter Property="Template">
+                                                    <Setter.Value>
+                                                        <ControlTemplate TargetType="ListBoxItem">
+                                                            <Border x:Name="Bg" Background="Transparent" Padding="12,3,8,3">
+                                                                <ContentPresenter/>
+                                                            </Border>
+                                                            <ControlTemplate.Triggers>
+                                                                <Trigger Property="IsMouseOver" Value="True">
+                                                                    <Setter TargetName="Bg" Property="Background" Value="{DynamicResource ThemeSettingsTreeHoverBg}"/>
+                                                                </Trigger>
+                                                                <Trigger Property="IsSelected" Value="True">
+                                                                    <Setter TargetName="Bg" Property="Background" Value="{DynamicResource ThemeSettingsTreeSelectedBg}"/>
+                                                                </Trigger>
+                                                            </ControlTemplate.Triggers>
+                                                        </ControlTemplate>
+                                                    </Setter.Value>
+                                                </Setter>
+                                            </Style>
+                                        </ListBox.ItemContainerStyle>
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="{Binding Name}"
+                                                               FontSize="12"
+                                                               TextTrimming="CharacterEllipsis"
+                                                               VerticalAlignment="Center"
+                                                               Foreground="{DynamicResource ThemeSettingsLabelFg}"/>
+                                                    <TextBlock x:Name="Keys"
+                                                               Grid.Column="1"
+                                                               Text="{Binding DisplayText}"
+                                                               FontSize="12"
+                                                               Margin="12,0,0,0"
+                                                               VerticalAlignment="Center"
+                                                               Foreground="{DynamicResource ThemeSettingsDescFg}"/>
+                                                </Grid>
+                                                <DataTemplate.Triggers>
+                                                    <!-- Changed from the Default profile -->
+                                                    <DataTrigger Binding="{Binding IsChanged}" Value="True">
+                                                        <Setter TargetName="Keys" Property="FontWeight" Value="SemiBold"/>
+                                                        <Setter TargetName="Keys" Property="Foreground" Value="{DynamicResource ThemeSettingsAccent}"/>
+                                                    </DataTrigger>
+                                                </DataTemplate.Triggers>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+
+                                    <TextBlock Text="{Binding SelectedTitle}"
+                                               FontSize="12"
+                                               FontWeight="SemiBold"
+                                               Margin="0,12,0,6"
+                                               Foreground="{DynamicResource ThemeSettingsLabelFg}"/>
+                                    <Grid IsEnabled="{Binding HasSelection}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox x:Name="ShortcutCaptureBox"
+                                                 IsReadOnly="True"
+                                                 IsReadOnlyCaretVisible="False"
+                                                 VerticalContentAlignment="Center"
+                                                 AutomationProperties.Name="New shortcut: press the keys"
+                                                 ToolTip="Click here and press the new shortcut"
+                                                 Text="{Binding CapturedText, Mode=OneWay}"
+                                                 PreviewKeyDown="ShortcutCapture_PreviewKeyDown"/>
+                                        <Button x:Name="AssignShortcutButton"
+                                                Grid.Column="1"
+                                                Margin="8,0,0,0"
+                                                Content="Assign"
+                                                ToolTip="Give the selected command these keys"
+                                                IsEnabled="{Binding HasCapturedShortcut}"
+                                                Click="AssignShortcut_Click"/>
+                                        <Button x:Name="RemoveShortcutButton"
+                                                Grid.Column="2"
+                                                Margin="8,0,0,0"
+                                                Content="Remove"
+                                                ToolTip="Take away the selected command's shortcut"
+                                                Click="RemoveShortcut_Click"/>
+                                        <Button x:Name="ResetShortcutButton"
+                                                Grid.Column="3"
+                                                Margin="8,0,0,0"
+                                                Content="Reset"
+                                                ToolTip="Give the selected command its default shortcut again"
+                                                IsEnabled="{Binding CanEditProfile}"
+                                                Click="ResetShortcut_Click"/>
+                                    </Grid>
+                                    <TextBlock x:Name="ShortcutMessageText"
+                                               Text="{Binding Message}"
+                                               FontSize="12"
+                                               Margin="0,8,0,0"
+                                               TextWrapping="Wrap">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Foreground" Value="{DynamicResource ThemeSettingsDescFg}"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsMessageError}" Value="True">
+                                                        <Setter Property="Foreground" Value="{DynamicResource ThemeEditorErrorSquiggle}"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
                                 </StackPanel>
                             </Border>
 
