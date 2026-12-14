@@ -28,7 +28,7 @@ The panel follows the folder open in the Explorer:
 
 When a repository is open, the left end of the status bar shows the current branch. A `*` after the name means there are uncommitted changes. Click the branch name to switch branches (see [Branches](#branches)).
 
-Next to the branch is the **Synchronize Changes** button (two circling arrows). Click it to pull and then push, as **Git > Sync** does; for a branch that isn't on the remote yet, it publishes the branch. If the branch differs from its remote branch, the button also shows how many commits there are to pull (`↓`) and push (`↑`), for example `2↓ 1↑`. The arrows spin while a fetch, pull, push or sync is running.
+Next to the branch is the **Synchronize Changes** button (two circling arrows). Click it to pull and then push, as **Git > Sync** does. For a branch that isn't on a remote yet, it shows a cloud with an arrow instead and publishes the branch (see [Publishing a branch](#publishing-a-branch)). If the branch differs from its remote branch, the button also shows how many commits there are to pull (`↓`) and push (`↑`), for example `2↓ 1↑`. The arrows spin while a fetch, pull, push or sync is running.
 
 When `HEAD` is detached, the status bar shows the short commit ID instead of a branch name.
 
@@ -135,14 +135,23 @@ These are in the **Git** menu and the panel's **...** menu:
 
 - **Fetch** - downloads new commits from the remotes without changing your files. The status bar then shows how far behind you are.
 - **Pull** - brings your branch up to date with its remote branch. If your branch and the remote branch have both changed, the **Pull** setting in [Preferences > Source Control](preferences.md#source-control--git) decides whether they're merged, rebased, or not combined at all. By default it follows your own Git `pull.rebase` setting; if that isn't set either, Git explains how to choose.
-- **Push** - uploads your commits. If the branch isn't on the remote yet, READYCode publishes it to `origin` (or the only remote) and sets it to track the new remote branch.
-- **Sync** - pulls, then pushes.
+- **Push** - uploads your commits. If the branch isn't on a remote yet, it publishes the branch instead.
+- **Sync** - pulls, then pushes. For a branch that isn't on a remote yet, it publishes the branch.
+- **Publish Branch...** - see below.
 
 When there's nothing to commit but your branch is ahead of or behind its remote branch, the Commit button becomes **Sync Changes**, with the number of commits to pull (↓) and push (↑).
 
 After a pull, open tabs are brought up to date as described in [Files changed on disk](file-management.md#files-changed-on-disk).
 
 While a fetch, pull, push or sync is running, a **Cancel** button appears in the status bar. Use it if the command is taking too long, for example when a server isn't responding. A command that can't continue also stops on its own after 5 minutes. If a cancelled pull leaves Git reporting that `index.lock` exists, make sure no other Git program is running, then delete `.git\index.lock`.
+
+### Publishing a branch
+
+A new branch exists only on your PC until you publish it. When there's nothing to commit and the current branch isn't on a remote yet, the Commit button becomes **Publish Branch**. Click it (or use **Git > Publish Branch...**, the status bar's cloud button, Push or Sync) to push the branch to a remote under the same name and make it track the pushed branch, so later pulls and pushes know where to go.
+
+- With one remote, the branch is published there.
+- With several, READYCode asks which remote to publish to.
+- With none, READYCode offers to add one first (see [Remotes](#remotes)). On GitHub, create an empty repository, then copy its URL from the **Code** button.
 
 ### Auto fetch
 
@@ -243,7 +252,7 @@ For a repository on github.com, **Git > GitHub** opens GitHub's pages for it in 
 | Clone Repository... | Copies a repository from a URL into a new folder and opens it. See [Cloning a repository](#cloning-a-repository) |
 | Commit or Stash... | Opens the Source Control panel, ready to type a commit message |
 | Stash | Stash all, staged or unstaged changes; apply or pop the latest stash; drop all stashes. See [Stashing](#stashing) |
-| Fetch, Pull, Push, Sync | See [Pushing, pulling and syncing](#pushing-pulling-and-syncing) |
+| Fetch, Pull, Push, Sync, Publish Branch... | See [Pushing, pulling and syncing](#pushing-pulling-and-syncing) |
 | New Branch..., Switch Branch..., Merge Branch..., Abort Merge, Manage Branches... | See [Branches](#branches) |
 | GitHub | Opens the repository, a file, pull requests or issues on GitHub, or copies a link to a file. See [GitHub](#github) |
 | Refresh | Re-reads the repository status |

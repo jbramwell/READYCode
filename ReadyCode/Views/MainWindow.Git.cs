@@ -7,7 +7,9 @@ using System.IO;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Automation;
 using System.Windows.Input;
+using System.Windows.Media;
 using Microsoft.VisualBasic.FileIO;
 using ReadyCode.Diff;
 using ReadyCode.Git;
@@ -49,6 +51,9 @@ public partial class MainWindow
 
     // The current branch from the last status read, or null (detached HEAD, or no status yet).
     private string? _gitBranchHead;
+
+    // The branch (with its upstream and ahead/behind counts) from the last status read, or null.
+    private GitBranchInfo? _gitBranch;
 
     #endregion
 
@@ -134,7 +139,7 @@ public partial class MainWindow
         GitFetchCommand              = new RelayCommand(async _ => await FetchAsync(), _ => CanRunOnRepository());
         GitPullCommand               = new RelayCommand(async _ => await PullAsync(), _ => CanRunOnRepository());
         GitPushCommand               = new RelayCommand(async _ => await PushAsync(), _ => CanRunOnRepository());
-        GitSyncCommand               = new RelayCommand(async _ => await SyncAsync(), _ => CanRunOnRepository());
+        GitSyncCommand               = new RelayCommand(async _ => await SyncOrPublishAsync(), _ => CanRunOnRepository());
         GitRefreshCommand            = new RelayCommand(_ => RequestGitRefresh(), _ => HasRepository());
         GitInitCommand               = new RelayCommand(async _ => await InitRepositoryAsync(),
             _ => _gitRunner != null && ViewModel.Project.IsOpen && _gitRepository == null && _gitUnsafeRepositoryPath == null && !ViewModel.IsGitBusy);
@@ -152,6 +157,7 @@ public partial class MainWindow
         InitializeGitGraph();
         InitializeGitHubCommands();
         InitializeRemoteCommands();
+        InitializePublishCommand();
         InitializeGitGutter();
         InitializeAutoFetch();
 
@@ -338,6 +344,7 @@ public partial class MainWindow
         {
             ViewModel.GitChangeGroups.Clear();
             _gitBranchHead = null;
+            _gitBranch = null;
             _gitMergeInProgress = false;
             ViewModel.GitBranchText = string.Empty;
             ViewModel.GitSyncText   = string.Empty;
@@ -374,6 +381,7 @@ public partial class MainWindow
         int changedFiles = snapshot.Changes.Count(c => !c.IsIgnored);
         ViewModel.GitChangeCount = changedFiles;
         _gitBranchHead = snapshot.Branch.Head;
+        _gitBranch = snapshot.Branch;
         UpdateMergeState(repository);
         ViewModel.GitBranchText  = snapshot.Branch.DisplayName + (changedFiles > 0 ? "*" : string.Empty);
         ViewModel.GitSyncText    = snapshot.Branch.Upstream != null && (snapshot.Branch.Ahead > 0 || snapshot.Branch.Behind > 0)
@@ -430,21 +438,34 @@ public partial class MainWindow
             item.RefreshGitStatus();
     }
 
-    // With nothing to commit and commits to pull or push, the Commit button becomes Sync Changes,
-    // as in VS Code. Pass null to show the Commit button.
+    // With nothing to commit, the Commit button becomes Sync Changes when there are commits to
+    // pull or push, or Publish Branch when the branch isn't on a remote yet - as in VS Code.
+    // Pass null to show the Commit button.
     private void UpdateSyncButton(GitBranchInfo? cleanBranch)
     {
+        bool showPublish = cleanBranch is { Upstream: null, IsDetached: false, IsUnborn: false };
         bool showSync = cleanBranch is { Upstream: not null } b && (b.Ahead > 0 || b.Behind > 0);
-        if (showSync)
+        if (showPublish)
+        {
+            GitSyncButtonText.Text = "Publish Branch";
+            GitSyncButtonIcon.Data = (Geometry)FindResource("GitPublishGeometry");
+            GitSyncButton.ToolTip = $"Push \"{cleanBranch!.Head}\" to a remote and track it there";
+            AutomationProperties.SetName(GitSyncButton, "Publish Branch");
+        }
+        else if (showSync)
         {
             var branch = cleanBranch!;
             GitSyncButtonText.Text = "Sync Changes"
                 + (branch.Behind > 0 ? $" {branch.Behind}↓" : string.Empty)
                 + (branch.Ahead > 0 ? $" {branch.Ahead}↑" : string.Empty);
+            GitSyncButtonIcon.Data = (Geometry)FindResource("GitSyncGeometry");
+            GitSyncButton.ToolTip = "Pull, then push";
+            AutomationProperties.SetName(GitSyncButton, "Sync Changes");
         }
 
-        GitSyncButton.Visibility  = showSync ? Visibility.Visible : Visibility.Collapsed;
-        GitCommitSplit.Visibility = showSync ? Visibility.Collapsed : Visibility.Visible;
+        bool show = showPublish || showSync;
+        GitSyncButton.Visibility  = show ? Visibility.Visible : Visibility.Collapsed;
+        GitCommitSplit.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
     }
 
     // The status bar's sync button: shown when there's a branch to sync, with a tooltip naming
@@ -456,14 +477,15 @@ public partial class MainWindow
         if (!canSync) return;
 
         string name = Path.GetFileName(repository.Root.TrimEnd(Path.DirectorySeparatorChar));
-        GitStatusSyncButton.ToolTip = branch.Upstream == null
-            ? $"{name} (Git) - Publish Branch"
-            : $"{name} (Git) - Synchronize Changes";
+        bool publish = branch.Upstream == null;
+        GitStatusSyncButton.ToolTip = publish ? $"{name} (Git) - Publish Branch" : $"{name} (Git) - Synchronize Changes";
+        AutomationProperties.SetName(GitStatusSyncButton, publish ? "Publish Branch" : "Synchronize Changes");
+        GitStatusSyncIcon.Data = (Geometry)FindResource(publish ? "GitPublishGeometry" : "GitSyncGeometry");
     }
 
     // Not bound to GitSyncCommand: a disabled button is dimmed, and this one has to stay bright
     // while it spins. A click while a command is running is ignored by RunGitOperationAsync.
-    private async void GitStatusSync_Click(object sender, RoutedEventArgs e) => await SyncAsync();
+    private async void GitStatusSync_Click(object sender, RoutedEventArgs e) => await SyncOrPublishAsync();
 
     private void UpdateCommitPlaceholder(GitBranchInfo? branch)
     {
@@ -761,7 +783,7 @@ public partial class MainWindow
                 await PushAsync();
                 break;
             case GitCommitFollowUp.Sync:
-                await SyncAsync();
+                await SyncOrPublishAsync();
                 break;
             case GitCommitFollowUp.CreatePullRequest when pullRequestUrl != null:
                 await PushAndOpenPullRequestAsync(pullRequestUrl);
@@ -783,7 +805,8 @@ public partial class MainWindow
         ViewModel.SetStatus($"Pulled from {branch.Upstream}.");
     }, cancellable: true);
 
-    private Task PushAsync() => RunGitOperationAsync("Push", async (repo, ct) =>
+    // A branch that isn't on a remote yet is published instead, which may ask which remote.
+    private Task PushAsync() => IsUnpublishedBranch ? PublishBranchAsync() : RunGitOperationAsync("Push", async (repo, ct) =>
     {
         ViewModel.SetStatus("Pushing...");
         string target = await repo.PushAsync((await repo.GetStatusAsync()).Branch, ct);
@@ -824,7 +847,7 @@ public partial class MainWindow
         var before = (await repo.GetStatusAsync()).Branch;
         if (before.Upstream == null)
             throw new GitCommandException("pull", 0,
-                $"The branch \"{before.DisplayName}\" isn't tracking a remote branch, so there's nothing to pull. Push it to publish it.");
+                $"The branch \"{before.DisplayName}\" isn't tracking a remote branch, so there's nothing to pull. Use Publish Branch to put it on a remote.");
 
         try
         {

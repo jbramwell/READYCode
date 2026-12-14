@@ -1186,12 +1186,26 @@ public sealed class GitRepository
         string remote = remotes.Contains("origin") ? "origin"
             : remotes.Count == 1 ? remotes[0]
             : throw new GitCommandException("push", 0, remotes.Count == 0
-                ? "This repository has no remote to push to. Add one with \"git remote add origin <url>\" in a terminal."
-                : $"The branch \"{head}\" isn't tracking a remote branch, and there are several remotes to choose from. Push it once from a terminal with \"git push -u <remote> {head}\".");
+                ? "This repository has no remote to push to. Add one with Git > Manage Remotes, or use Publish Branch."
+                : $"The branch \"{head}\" isn't tracking a remote branch, and there are several remotes to choose from. Use Publish Branch to choose one.");
 
-        ThrowIfFailed("push", await Runner.RunAsync(Root, ["push", "--quiet", "--set-upstream", remote, head],
+        return await PublishBranchAsync(remote, head, cancellationToken);
+    }
+
+    /// <summary>
+    /// Publishes a branch: pushes it to a remote under the same name and makes the pushed
+    /// branch its upstream, so later pulls and pushes know where to go.
+    /// </summary>
+    /// <param name="remote">The remote, such as <c>origin</c>.</param>
+    /// <param name="branch">The local branch.</param>
+    /// <param name="cancellationToken">Stops the command when cancelled.</param>
+    /// <returns>The upstream it now tracks, such as <c>origin/feature</c>.</returns>
+    /// <exception cref="GitCommandException">The push failed - signing in failed, or the server refused it.</exception>
+    public async Task<string> PublishBranchAsync(string remote, string branch, CancellationToken cancellationToken = default)
+    {
+        ThrowIfFailed("push", await Runner.RunAsync(Root, ["push", "--quiet", "--set-upstream", remote, branch],
             timeout: NetworkTimeout, cancellationToken: cancellationToken));
-        return $"{remote}/{head}";
+        return $"{remote}/{branch}";
     }
 
     /// <summary>

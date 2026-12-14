@@ -28,7 +28,6 @@ public partial class MainWindow
     #region GitHub Fields
 
     private GitHubRemote? _gitHubRemote;
-    private GitBranchInfo? _gitHubBranch;
     private string? _gitHubRemoteKey;
 
     #endregion
@@ -79,7 +78,6 @@ public partial class MainWindow
     // branch's upstream changes.
     private void UpdateGitHubRemote(GitStatusSnapshot? snapshot)
     {
-        _gitHubBranch = snapshot?.Branch;
         if (snapshot == null || _gitRepository == null)
         {
             _gitHubRemote = null;
@@ -92,14 +90,14 @@ public partial class MainWindow
     private async void ResolveGitHubRemote(bool force)
     {
         if (_gitRepository is not { } repository) return;
-        string key = $"{repository.Root}|{_gitHubBranch?.Upstream}";
+        string key = $"{repository.Root}|{_gitBranch?.Upstream}";
         if (!force && key == _gitHubRemoteKey) return;
         _gitHubRemoteKey = key;
 
         GitHubRemote? remote = null;
         try
         {
-            string? upstream = _gitHubBranch?.Upstream;
+            string? upstream = _gitBranch?.Upstream;
             remote = await Task.Run(async () =>
             {
                 string? name = await repository.GetPreferredRemoteAsync(upstream);
@@ -155,7 +153,7 @@ public partial class MainWindow
             {
             }
             reference = fallback ?? "HEAD";
-            note = _gitHubBranch?.Head is { } head
+            note = _gitBranch?.Head is { } head
                 ? $" \"{head}\" isn't on GitHub yet, so this is the file on {(fallback ?? "the default branch")}."
                 : null;
         }
@@ -171,7 +169,7 @@ public partial class MainWindow
     private void CopyGitHubPermalink(EditorTab? tab)
     {
         if (_gitHubRemote is not { } remote || GitHubPathOf(tab) is not { } path) return;
-        if (_gitHubBranch?.CommitId is not { } commit)
+        if (_gitBranch?.CommitId is not { } commit)
         {
             ViewModel.SetStatus("There are no commits yet, so there's nothing on GitHub to link to.", StatusType.Warning);
             return;
@@ -190,7 +188,7 @@ public partial class MainWindow
         }
 
         string lines = start == null ? string.Empty : end > start ? $" lines {start}-{end}" : $" line {start}";
-        bool pushed = _gitHubBranch is { Upstream: not null, Ahead: 0 };
+        bool pushed = _gitBranch is { Upstream: not null, Ahead: 0 };
         ViewModel.SetStatus(pushed
             ? $"Copied a permanent link to {Path.GetFileName(path)}{lines}."
             : $"Copied a permanent link to {Path.GetFileName(path)}{lines}. The current commit isn't on GitHub yet, so the link works once you push.",
@@ -214,7 +212,7 @@ public partial class MainWindow
     private string? GitHubBranchName(GitHubRemote remote)
     {
         string prefix = remote.Name + "/";
-        return _gitHubBranch?.Upstream is { } upstream && upstream.StartsWith(prefix, StringComparison.Ordinal)
+        return _gitBranch?.Upstream is { } upstream && upstream.StartsWith(prefix, StringComparison.Ordinal)
             ? upstream[prefix.Length..]
             : null;
     }

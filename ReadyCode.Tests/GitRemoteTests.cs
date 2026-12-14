@@ -133,6 +133,44 @@ public class GitRemoteTests
     }
 
     [GitFact]
+    public async Task PublishBranch_ToTheChosenRemote_TracksIt()
+    {
+        using var origin = GitTestRepo.CreateFolder();
+        await origin.GitAsync("init", "--quiet", "--bare", "--initial-branch=main");
+        using var backup = GitTestRepo.CreateFolder();
+        await backup.GitAsync("init", "--quiet", "--bare", "--initial-branch=main");
+        using var repo = await GitTestRepo.CreateAsync();
+        await repo.CommitFileAsync("GAME.BAS", "10 PRINT 1\n");
+        await repo.GitAsync("switch", "--quiet", "-c", "feature/sound");
+        var git = await repo.OpenAsync();
+        await git.AddRemoteAsync("origin", origin.Root);
+        await git.AddRemoteAsync("backup", backup.Root);
+
+        string upstream = await git.PublishBranchAsync("backup", "feature/sound");
+
+        Assert.Equal("backup/feature/sound", upstream);
+        var branch = (await git.GetStatusAsync()).Branch;
+        Assert.Equal("backup/feature/sound", branch.Upstream);
+        Assert.Equal(0, branch.Ahead);
+        Assert.Contains("feature/sound", await backup.GitAsync("branch", "--list"));
+        Assert.DoesNotContain("feature/sound", await origin.GitAsync("branch", "--list"));
+    }
+
+    [GitFact]
+    public async Task Push_UnpublishedBranchWithSeveralRemotes_ExplainsPublishBranch()
+    {
+        using var repo = await GitTestRepo.CreateAsync();
+        await repo.CommitFileAsync("GAME.BAS", "10 PRINT 1\n");
+        var git = await repo.OpenAsync();
+        await git.AddRemoteAsync("upstream", "https://example.invalid/a.git");
+        await git.AddRemoteAsync("backup", "https://example.invalid/b.git");
+
+        var ex = await Assert.ThrowsAsync<GitCommandException>(async () => await git.PushAsync((await git.GetStatusAsync()).Branch));
+
+        Assert.Contains("Publish Branch", ex.Message);
+    }
+
+    [GitFact]
     public async Task GetPreferredRemote_PrefersUpstreamThenOrigin()
     {
         using var repo = await GitTestRepo.CreateAsync();
