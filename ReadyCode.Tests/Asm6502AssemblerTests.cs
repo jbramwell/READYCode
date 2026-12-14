@@ -222,7 +222,7 @@ public class Asm6502AssemblerTests
     [Fact]
     public void Assemble_UnknownMnemonicFails()
     {
-        var result = new Asm6502Assembler().Assemble("FOO $00");
+        var result = new Asm6502Assembler().Assemble("    FOO $00"); // indented, so FOO is an instruction rather than a label
 
         Assert.False(result.Success);
         Assert.Contains(result.Errors, e => e.LineNumber == 1 && e.Message.Contains("FOO"));
@@ -240,7 +240,7 @@ public class Asm6502AssemblerTests
     [Fact]
     public void Assemble_DuplicateLabelFails()
     {
-        var result = new Asm6502Assembler().Assemble("X: NOP\nX: NOP");
+        var result = new Asm6502Assembler().Assemble("LBL: NOP\nLBL: NOP");
 
         Assert.False(result.Success);
         Assert.Contains(result.Errors, e => e.Message.Contains("Duplicate"));
@@ -317,7 +317,7 @@ public class Asm6502AssemblerTests
     [Fact]
     public void Assemble_ConstantCollidingWithLabelFails()
     {
-        var result = new Asm6502Assembler().Assemble("X = $01\nX: NOP");
+        var result = new Asm6502Assembler().Assemble("LBL = $01\nLBL: NOP");
 
         Assert.False(result.Success);
         Assert.Contains(result.Errors, e => e.Message.Contains("already defined as a constant"));
@@ -1109,7 +1109,7 @@ public class Asm6502AssemblerTests
     [Fact]
     public void Assemble_ExplicitOrg_ButOtherErrors_HasExplicitOriginStillTrue()
     {
-        var result = new Asm6502Assembler().Assemble(".org $C000\nBOGUS");
+        var result = new Asm6502Assembler().Assemble(".org $C000\n    BOGUS");
 
         Assert.False(result.Success);
         Assert.True(result.HasExplicitOrigin);
@@ -1171,7 +1171,7 @@ public class Asm6502AssemblerTests
     {
         // A caller that also needs to index the source (see AsmSymbolIndex) shouldn't lose access
         // to it just because the file currently has an error - same reasoning as Labels/Constants.
-        var result = new Asm6502Assembler().Assemble("start:\nBOGUS\nJMP start");
+        var result = new Asm6502Assembler().Assemble("start:\n    BOGUS\nJMP start");
 
         Assert.False(result.Success);
         Assert.Equal(3, result.ParsedLines.Count);
@@ -1326,10 +1326,143 @@ public class Asm6502AssemblerTests
     [Fact]
     public void Assemble_WordValueOutOfRange_IsReportedEvenWhenAnotherLineHasAnError()
     {
-        var result = new Asm6502Assembler().Assemble("* = $0360\nfoo\n.word 65536");
+        var result = new Asm6502Assembler().Assemble("* = $0360\n    foo\n.word 65536");
 
         Assert.Contains(result.Errors, e => e.LineNumber == 2);
         Assert.Contains(result.Errors, e => e.LineNumber == 3 && e.Message.Contains("65536"));
+    }
+
+    // ── Labels without a colon (64tass / ACME / DASM) ─────────────────────────────
+
+    [Fact]
+    public void Assemble_LabelWithOrWithoutColon_DefinesTheSameLabel_AndTheSameBytes()
+    {
+        var bare = AssembleAt0360("LOOP lda #1\n    jmp LOOP");
+        var colon = AssembleAt0360("LOOP: lda #1\n    jmp LOOP");
+
+        Assert.Equal(0x0360, bare.Labels["LOOP"]);
+        Assert.Equal(0x0360, colon.Labels["LOOP"]);
+        Assert.Equal(new byte[] { 0xA9, 0x01, 0x4C, 0x60, 0x03 }, CodeOf(bare));
+        Assert.Equal(CodeOf(colon), CodeOf(bare));
+    }
+
+    [Theory]
+    [InlineData("RTS")]
+    [InlineData("rts")]
+    public void Assemble_MnemonicInColumn1_IsAnInstruction_NotALabel(string source)
+    {
+        var result = AssembleAt0360(source);
+
+        Assert.Equal(new byte[] { 0x60 }, CodeOf(result));
+        Assert.Empty(result.Labels);
+    }
+
+    [Theory]
+    [InlineData("SCREEN = $0400")]
+    [InlineData("SCREEN=$0400")]
+    public void Assemble_AssignmentInColumn1_IsAConstant_AndEmitsNothing(string source)
+    {
+        var result = AssembleAt0360(source);
+
+        Assert.Equal(0x0400, result.Constants["SCREEN"]);
+        Assert.Empty(result.Labels);
+        Assert.Empty(CodeOf(result));
+    }
+
+    [Fact]
+    public void Assemble_LabelAloneInColumn1_IsTheCurrentAddress()
+    {
+        var result = AssembleAt0360("nop\nDONE\n    jmp DONE");
+
+        Assert.Equal(0x0361, result.Labels["DONE"]);
+        Assert.Equal(new byte[] { 0xEA, 0x4C, 0x61, 0x03 }, CodeOf(result));
+    }
+
+    [Fact]
+    public void Assemble_LabelWithoutColon_CanPrecedeADataDirective()
+    {
+        var result = AssembleAt0360("    lda WIDTH\nWIDTH .byte 40");
+
+        Assert.Equal(0x0363, result.Labels["WIDTH"]);
+        Assert.Equal(new byte[] { 0xAD, 0x63, 0x03, 0x28 }, CodeOf(result));
+    }
+
+    // Only column 1 makes a colon-less label; an indented word is an instruction (here, an
+    // unknown one). A label with a colon may still be indented, as before.
+    [Fact]
+    public void Assemble_IndentedWordWithoutColon_IsNotALabel_ButAnIndentedColonLabelIs()
+    {
+        var indented = new Asm6502Assembler().Assemble("    FOO");
+        var indentedColon = AssembleAt0360("    BAR: nop\n    jmp BAR");
+
+        Assert.Contains(indented.Errors, e => e.Message.Contains("Unknown mnemonic \"FOO\""));
+        Assert.Equal(0x0360, indentedColon.Labels["BAR"]);
+    }
+
+    [Theory]
+    [InlineData("A lda #1")]
+    [InlineData("X: nop")]
+    [InlineData("y")]
+    [InlineData("    a: nop")]
+    public void Assemble_RegisterNameAsLabel_IsAnError(string source)
+    {
+        var result = new Asm6502Assembler().Assemble(source);
+
+        Assert.False(result.Success);
+        Assert.Contains(result.Errors, e => e.LineNumber == 1 && e.Message.Contains("register names"));
+    }
+
+    [Fact]
+    public void Assemble_UnusedLabelWithoutColon_IsAWarning_NotAnError()
+    {
+        var result = AssembleAt0360("    lda #1\nRST");
+
+        Assert.Empty(result.Errors);
+        var warning = Assert.Single(result.Warnings);
+        Assert.Equal(3, warning.LineNumber);
+        Assert.Contains("\"RST\" is never used", warning.Message);
+        Assert.Contains("meant to be an instruction", warning.Message);
+    }
+
+    [Theory]
+    [InlineData("START: nop")]                       // colon labels are often unused on purpose
+    [InlineData("LOOP nop\n    jmp LOOP")]           // used by an instruction
+    [InlineData("TABLE .byte 1\n    .word TABLE")]   // used by data
+    [InlineData("MSG .byte 1\n    .byte <MSG")]      // used by a .byte symbol
+    public void Assemble_UsedOrColonLabels_GetNoWarning(string source)
+    {
+        var result = AssembleAt0360(source);
+
+        Assert.Empty(result.Warnings);
+    }
+
+    [Fact]
+    public void Assemble_UnusedLabelWithoutColon_IsWarnedEvenWhenTheProgramHasErrors()
+    {
+        var result = new Asm6502Assembler().Assemble("RST\n    lda #$100");
+
+        Assert.False(result.Success);
+        Assert.Contains(result.Warnings, w => w.LineNumber == 1);
+    }
+
+    [Theory]
+    [InlineData("LOOP lda #1", true, 0, 4, false)]
+    [InlineData("LOOP: lda #1", true, 0, 4, true)]
+    [InlineData("   LOOP: lda #1", true, 3, 4, true)]
+    [InlineData("DONE", true, 0, 4, false)]
+    [InlineData("DONE   ", true, 0, 4, false)]
+    [InlineData("RTS", false, 0, 0, false)]
+    [InlineData("SCREEN = $0400", false, 0, 0, false)]
+    [InlineData("SCREEN=$0400", false, 0, 0, false)]
+    [InlineData("    lda #1", false, 0, 0, false)]
+    [InlineData(".byte 1", false, 0, 0, false)]
+    [InlineData("* = $c000", false, 0, 0, false)]
+    [InlineData("    sta a:$FB", false, 0, 0, false)]
+    public void TryMatchLabel_FollowsTheAssemblersRules(string code, bool isLabel, int start, int length, bool hasColon)
+    {
+        Assert.Equal(isLabel, AsmLineParser.TryMatchLabel(code, out int actualStart, out int actualLength, out bool actualHasColon));
+        if (!isLabel) return;
+        Assert.Equal((start, length, hasColon), (actualStart, actualLength, actualHasColon));
     }
 
     // ── Symbols in .byte ───────────────────────────────────────────────────────

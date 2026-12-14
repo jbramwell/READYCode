@@ -16,8 +16,8 @@ public sealed class ErrorListRow
     #region Public Properties
 
     /// <summary>
-    /// Gets the severity label. Always "Error" for now - <see cref="Diagnostics.EditorDiagnostic"/>
-    /// carries no severity field yet, and every current check is a hard failure, not a "soft" one.
+    /// Gets the severity label: "Error", or "Warning" for a <see cref="Diagnostics.EditorDiagnostic"/>
+    /// whose severity is <see cref="Diagnostics.DiagnosticSeverity.Warning"/>.
     /// </summary>
     public string Severity { get; init; } = "Error";
 

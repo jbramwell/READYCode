@@ -159,6 +159,10 @@ public sealed record AsmByteSymbol(int Index, string SymbolName, int SymbolOffse
 /// <see cref="OperandForm.AddressY"/> line; the parser reports any other use as an error.
 /// </param>
 /// <param name="SizeOverrideText">The override as written (e.g. "@w", "a:"), for error messages; null without one.</param>
+/// <param name="LabelHasNoColon">
+/// True when <paramref name="Label"/> was written in column 1 without a colon ("LOOP lda #1"),
+/// the form a mistyped mnemonic also takes - so the assembler warns when such a label is never used.
+/// </param>
 /// <param name="ByteSymbols">
 /// For a ".byte"/".text" line, the entries that name a symbol, to be filled into
 /// <paramref name="ByteData"/> once every symbol's value is known; null if there are none.
@@ -182,7 +186,8 @@ public sealed record ParsedAsmLine(
     bool OperandIsWideHexLiteral = false,
     AddressSizeOverride SizeOverride = AddressSizeOverride.None,
     string? SizeOverrideText = null,
-    IReadOnlyList<AsmByteSymbol>? ByteSymbols = null);
+    IReadOnlyList<AsmByteSymbol>? ByteSymbols = null,
+    bool LabelHasNoColon = false);
 
 /// <summary>
 /// Parses a single line of 6502 assembly source into its label, mnemonic, and operand shape.
@@ -199,6 +204,10 @@ public class AsmLineParser
     private static readonly char[] _whitespaceChars = [' ', '\t'];
 
     private static readonly Regex _labelPattern = new(@"^\s*([A-Za-z_][A-Za-z0-9_]*):", RegexOptions.Compiled);
+
+    // A name in column 1 followed by whitespace or the end of the line - a label without a colon,
+    // unless TryMatchLabel finds it's a mnemonic or a constant declaration.
+    private static readonly Regex _bareLabelPattern = new(@"^([A-Za-z_][A-Za-z0-9_]*)(?=\s|$)", RegexOptions.Compiled);
     private static readonly Regex _constantPattern = new(@"^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.+)$", RegexOptions.Compiled);
     private static readonly Regex _symbolPattern = new(@"^[A-Za-z_][A-Za-z0-9_]*$", RegexOptions.Compiled);
     private static readonly Regex _indirectYPattern = new(@"^\((.+)\)\s*,\s*[Yy]$", RegexOptions.Compiled);
@@ -232,15 +241,63 @@ public class AsmLineParser
         int commentIdx = rawLine.IndexOf(';');
         string code = commentIdx >= 0 ? rawLine[..commentIdx] : rawLine;
 
-        string? label = null;
-        var labelMatch = _labelPattern.Match(code);
-        if (labelMatch.Success)
+        if (!TryMatchLabel(code, out int labelStart, out int labelLength, out bool hasColon))
+            return ParseStatement(code.Trim(), null, lineNumber);
+
+        string label = code.Substring(labelStart, labelLength);
+        string rest = code[(labelStart + labelLength + (hasColon ? 1 : 0))..].Trim();
+
+        // "A", "X" and "Y" name the registers ("ASL A", "LDA $10,X"), so a label can't use them.
+        if (label.Length == 1 && "AXYaxy".Contains(label[0]))
+            return new ParsedAsmLine(lineNumber, null, null, OperandForm.None, null, null,
+                $"\"{label}\" can't be used as a label, because A, X and Y are register names.");
+
+        var parsed = ParseStatement(rest, label, lineNumber);
+        return hasColon ? parsed : parsed with { LabelHasNoColon = true };
+    }
+
+    /// <summary>
+    /// Finds the label at the start of a line, if it has one. A label is either a name followed
+    /// by a colon ("LOOP:"), anywhere before the first other text on the line, or - the 64tass,
+    /// ACME and DASM convention - a name starting in column 1 with no colon ("LOOP lda #1", or
+    /// "DONE" on its own). A column-1 name isn't a label when it's a 6502 mnemonic ("RTS"), or
+    /// when "=" follows it ("SCREEN = $0400" declares a constant). An indented name without a
+    /// colon is never a label.
+    /// </summary>
+    /// <param name="code">The line, with any comment already removed.</param>
+    /// <param name="start">Where the label's name starts.</param>
+    /// <param name="length">The length of the label's name, not counting a colon.</param>
+    /// <param name="hasColon">Whether a colon follows the name.</param>
+    /// <returns>Whether the line starts with a label.</returns>
+    public static bool TryMatchLabel(string code, out int start, out int length, out bool hasColon)
+    {
+        var colonLabel = _labelPattern.Match(code);
+        if (colonLabel.Success)
         {
-            label = labelMatch.Groups[1].Value;
-            code = code[labelMatch.Length..];
+            (start, length, hasColon) = (colonLabel.Groups[1].Index, colonLabel.Groups[1].Length, true);
+            return true;
         }
 
-        code = code.Trim();
+        (start, length, hasColon) = (0, 0, false);
+        var bareLabel = _bareLabelPattern.Match(code);
+        if (!bareLabel.Success) return false;
+
+        string name = bareLabel.Groups[1].Value;
+        if (OpcodeTable.Modes.ContainsKey(name)) return false;
+        if (code[bareLabel.Length..].TrimStart().StartsWith('=')) return false;
+
+        length = name.Length;
+        return true;
+    }
+
+    #endregion
+
+    #region Private Methods
+
+    // Everything on a line after its label (if any): a directive, a constant, an instruction or
+    // nothing at all.
+    private ParsedAsmLine ParseStatement(string code, string? label, int lineNumber)
+    {
         if (code.Length == 0)
             return new ParsedAsmLine(lineNumber, label, null, OperandForm.None, null, null, null);
 
@@ -420,10 +477,6 @@ public class AsmLineParser
             ? new ParsedAsmLine(lineNumber, label, mnemonic, OperandForm.None, null, null, overrideError)
             : parsed with { SizeOverride = sizeOverride, SizeOverrideText = overrideText };
     }
-
-    #endregion
-
-    #region Private Methods
 
     // Everything after the mnemonic (and after any size override, which ParseLine has already
     // taken off): the operand's shape and value.

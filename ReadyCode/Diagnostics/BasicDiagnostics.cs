@@ -8,13 +8,26 @@ using ReadyCode.Tokenizer;
 namespace ReadyCode.Diagnostics;
 
 /// <summary>
+/// How serious a <see cref="EditorDiagnostic"/> is.
+/// </summary>
+public enum DiagnosticSeverity
+{
+    /// <summary>Something that stops the code from working, such as an assembly error.</summary>
+    Error,
+
+    /// <summary>Something that's probably a mistake but doesn't stop the code from working.</summary>
+    Warning,
+}
+
+/// <summary>
 /// A single flagged problem in a source document (BASIC or assembly): an offset/length span
 /// (matching AvalonEdit's document offset model) plus a human-readable message.
 /// </summary>
 /// <param name="Offset">The character offset into the analyzed source where the problem starts.</param>
 /// <param name="Length">The number of characters the problem spans.</param>
 /// <param name="Message">A human-readable description of the problem.</param>
-public readonly record struct EditorDiagnostic(int Offset, int Length, string Message);
+/// <param name="Severity">Whether it's an error or a warning.</param>
+public readonly record struct EditorDiagnostic(int Offset, int Length, string Message, DiagnosticSeverity Severity = DiagnosticSeverity.Error);
 
 /// <summary>
 /// Analyzes C64 BASIC source for common mistakes: undefined GOTO/GOSUB/THEN targets, unmatched

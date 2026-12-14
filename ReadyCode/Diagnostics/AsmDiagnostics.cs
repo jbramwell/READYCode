@@ -7,17 +7,17 @@ namespace ReadyCode.Diagnostics;
 
 /// <summary>
 /// Analyzes 6502 assembly source by running it through <see cref="Asm6502Assembler"/> and
-/// surfacing every assembly error as a live diagnostic. Unlike <see cref="BasicDiagnostics"/>,
-/// each reported span covers the whole source line, since <see cref="AssemblyError"/> only
-/// carries a line number, not a column.
+/// surfacing every assembly error and warning as a live diagnostic. Unlike
+/// <see cref="BasicDiagnostics"/>, each reported span covers the whole source line, since
+/// <see cref="AssemblyError"/> only carries a line number, not a column.
 /// </summary>
 public static class AsmDiagnostics
 {
     #region Public Methods
 
     /// <summary>
-    /// Analyzes the given assembly source and returns every assembly error found, one
-    /// line-spanning diagnostic per <see cref="AssemblyError"/>.
+    /// Analyzes the given assembly source and returns every assembly error and warning found,
+    /// one line-spanning diagnostic each.
     /// </summary>
     /// <param name="source">The full assembly source to analyze.</param>
     /// <param name="result">
@@ -29,22 +29,28 @@ public static class AsmDiagnostics
     public static IReadOnlyList<EditorDiagnostic> Analyze(string source, AssemblyResult? result = null)
     {
         result ??= new Asm6502Assembler().Assemble(source);
-        if (result.Success) return [];
+        if (result.Errors.Count == 0 && result.Warnings.Count == 0) return [];
 
         var lines = new List<(string Line, int Offset)>(BasicDiagnostics.EnumerateLines(source));
-        var diagnostics = new List<EditorDiagnostic>(result.Errors.Count);
+        var diagnostics = new List<EditorDiagnostic>(result.Errors.Count + result.Warnings.Count);
 
-        foreach (var error in result.Errors)
-        {
-            int index = error.LineNumber - 1;
-            if (index < 0 || index >= lines.Count) continue;
-
-            var (line, offset) = lines[index];
-            diagnostics.Add(new EditorDiagnostic(offset, line.Length, error.Message));
-        }
+        Add(result.Errors, DiagnosticSeverity.Error);
+        Add(result.Warnings, DiagnosticSeverity.Warning);
 
         diagnostics.Sort((a, b) => a.Offset.CompareTo(b.Offset));
         return diagnostics;
+
+        void Add(IReadOnlyList<AssemblyError> problems, DiagnosticSeverity severity)
+        {
+            foreach (var problem in problems)
+            {
+                int index = problem.LineNumber - 1;
+                if (index < 0 || index >= lines.Count) continue;
+
+                var (line, offset) = lines[index];
+                diagnostics.Add(new EditorDiagnostic(offset, line.Length, problem.Message, severity));
+            }
+        }
     }
 
     #endregion

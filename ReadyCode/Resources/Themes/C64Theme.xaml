@@ -99,6 +99,7 @@
     <SolidColorBrush x:Key="ThemeEditorGuideLineFg"       Color="#3333AA"/>
     <SolidColorBrush x:Key="ThemeEditorCurrentLineBorder" Color="#3333CC"/>
     <SolidColorBrush x:Key="ThemeEditorErrorSquiggle"     Color="#FF4136"/>
+    <SolidColorBrush x:Key="ThemeEditorWarningSquiggle"   Color="#EEEE77"/>
 
     <!-- Hex Editor: selected-byte text, drawn on top of ThemeSettingsAccent rather than
          ThemeEditorBg (its background there while unselected). -->

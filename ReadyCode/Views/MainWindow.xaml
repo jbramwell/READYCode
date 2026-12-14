@@ -6460,24 +6460,28 @@
                                                             FontFamily="Segoe MDL2 Assets"
                                                                Foreground="{DynamicResource ThemeStatusErrorBg}"
                                                             Margin="0,0,4,0"/>
-                                                    <TextBlock Text="{Binding ViewModel.ErrorListRows.Count, StringFormat={}{0} Errors}"
+                                                    <TextBlock x:Name="ErrorsErrorCountText"
+                                                               Text="0 Errors"
                                                                Foreground="{DynamicResource ThemeSettingsLabelFg}"/>
                                                 </StackPanel>
                                             </ToggleButton>
 
-                                            <!-- Warnings/Messages: not interactive yet - nothing in
-                                                 READYCode's diagnostics produces either severity today
-                                                 (§10.2). Present for visual parity and so a future
-                                                 softer check has somewhere to go. -->
-                                            <ToggleButton IsEnabled="False"
+                                            <!-- Warnings come from the assembler (an unused label written
+                                                 without a colon). Messages: not interactive yet - nothing
+                                                 produces that severity today (§10.2). -->
+                                            <ToggleButton x:Name="ErrorsSeverityWarningToggle"
+                                                    IsChecked="True"
                                                     Style="{StaticResource ErrorsSeverityToggle}"
-                                                    Margin="0,0,12,0">
+                                                    Margin="0,0,12,0"
+                                                    Click="ErrorsSeverityToggle_Click"
+                                                    ToolTip="Show/hide warnings">
                                                 <StackPanel Orientation="Horizontal">
                                                     <TextBlock Text="&#xE7BA;"
                                                             FontFamily="Segoe MDL2 Assets"
                                                                Foreground="{DynamicResource ThemeStatusWarningBg}"
                                                             Margin="0,0,4,0"/>
-                                                    <TextBlock Text="0 Warnings"
+                                                    <TextBlock x:Name="ErrorsWarningCountText"
+                                                            Text="0 Warnings"
                                                             Foreground="{DynamicResource ThemeSettingsLabelFg}"/>
                                                 </StackPanel>
                                             </ToggleButton>
@@ -6529,11 +6533,24 @@
                                                     IsReadOnly="True">
                                                 <DataGridTemplateColumn.CellTemplate>
                                                     <DataTemplate>
-                                                        <TextBlock Text="&#xEA39;"
+                                                        <TextBlock x:Name="severityIcon"
+                                                                Text="&#xEA39;"
                                                                 FontFamily="Segoe MDL2 Assets"
                                                                    Foreground="{DynamicResource ThemeStatusErrorBg}"
                                                                    HorizontalAlignment="Center"
-                                                                VerticalAlignment="Center"/>
+                                                                VerticalAlignment="Center"
+                                                                ToolTip="{Binding Severity}"/>
+                                                        <DataTemplate.Triggers>
+                                                            <DataTrigger Binding="{Binding Severity}"
+                                                                    Value="Warning">
+                                                                <Setter TargetName="severityIcon"
+                                                                        Property="Text"
+                                                                        Value="&#xE7BA;"/>
+                                                                <Setter TargetName="severityIcon"
+                                                                        Property="Foreground"
+                                                                        Value="{DynamicResource ThemeStatusWarningBg}"/>
+                                                            </DataTrigger>
+                                                        </DataTemplate.Triggers>
                                                     </DataTemplate>
                                                 </DataGridTemplateColumn.CellTemplate>
                                             </DataGridTemplateColumn>

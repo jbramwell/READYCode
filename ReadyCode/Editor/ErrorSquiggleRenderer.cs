@@ -24,6 +24,7 @@ public sealed class ErrorSquiggleRenderer : IBackgroundRenderer
 
     private readonly TextEditor _editor;
     private Pen _pen;
+    private Pen _warningPen;
     private IReadOnlyList<EditorDiagnostic> _diagnostics = Array.Empty<EditorDiagnostic>();
 
     #endregion
@@ -38,6 +39,7 @@ public sealed class ErrorSquiggleRenderer : IBackgroundRenderer
     {
         _editor = editor;
         _pen    = MakePen(Colors.Red);
+        _warningPen = MakePen(Colors.Goldenrod);
     }
 
     #endregion
@@ -58,6 +60,12 @@ public sealed class ErrorSquiggleRenderer : IBackgroundRenderer
     /// </summary>
     /// <param name="color">The new squiggle color.</param>
     public void SetColor(Color color) => _pen = MakePen(color);
+
+    /// <summary>
+    /// Changes the squiggle color for warnings.
+    /// </summary>
+    /// <param name="color">The new squiggle color.</param>
+    public void SetWarningColor(Color color) => _warningPen = MakePen(color);
 
     /// <summary>
     /// Replaces the set of diagnostics to underline.
@@ -104,7 +112,7 @@ public sealed class ErrorSquiggleRenderer : IBackgroundRenderer
                 double x2 = GetVisualX(vl, textView, end - lineStart, isAtEndOfLine: end == lineEnd);
                 double y  = vl.VisualTop - textView.ScrollOffset.Y + vl.Height - 2;
 
-                DrawSquiggle(drawingContext, x1, x2, y);
+                DrawSquiggle(drawingContext, diag.Severity == DiagnosticSeverity.Warning ? _warningPen : _pen, x1, x2, y);
             }
         }
     }
@@ -142,7 +150,7 @@ public sealed class ErrorSquiggleRenderer : IBackgroundRenderer
     // Each "hump" is a quadratic bezier curve back up to the baseline rather than a straight
     // zigzag line - a smooth wave reads much more clearly at small font sizes than sharp teeth,
     // matching the rounded squiggly underline VS Code and Visual Studio use for diagnostics.
-    private void DrawSquiggle(DrawingContext drawingContext, double x1, double x2, double y)
+    private static void DrawSquiggle(DrawingContext drawingContext, Pen pen, double x1, double x2, double y)
     {
         if (x2 <= x1) return;
 
@@ -163,7 +171,7 @@ public sealed class ErrorSquiggleRenderer : IBackgroundRenderer
             }
         }
         geometry.Freeze();
-        drawingContext.DrawGeometry(null, _pen, geometry);
+        drawingContext.DrawGeometry(null, pen, geometry);
     }
 
     private static Pen MakePen(Color color)

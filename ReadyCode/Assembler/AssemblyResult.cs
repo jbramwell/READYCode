@@ -27,6 +27,13 @@ public class AssemblyResult
     public IReadOnlyList<AssemblyError> Errors { get; set; } = [];
 
     /// <summary>
+    /// Gets or sets problems that don't stop the program assembling - such as a label written
+    /// without a colon that nothing uses, which may be a mistyped mnemonic. Reported whether or
+    /// not <see cref="Success"/> is true.
+    /// </summary>
+    public IReadOnlyList<AssemblyError> Warnings { get; set; } = [];
+
+    /// <summary>
     /// Gets or sets the address the assembled code starts at: the value given by an ".org"
     /// directive, or the default fixed origin ($080E) when none was present.
     /// </summary>

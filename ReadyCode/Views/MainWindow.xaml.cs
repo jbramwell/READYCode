@@ -850,6 +850,7 @@ public partial class MainWindow : Window
         _findHighlightColorizer.CurrentMatchFgBrush = (Brush)FindResource("ThemeFindCurrentFg");
         _currentLineBorderRenderer.SetColor(((SolidColorBrush)FindResource("ThemeEditorCurrentLineBorder")).Color);
         _errorSquiggleRenderer.SetColor(((SolidColorBrush)FindResource("ThemeEditorErrorSquiggle")).Color);
+        _errorSquiggleRenderer.SetWarningColor(((SolidColorBrush)FindResource("ThemeEditorWarningSquiggle")).Color);
 
         // Mark where the target machine would wrap, without actually wrapping the editor's text.
         // Keep ShowColumnRuler permanently on and toggle visibility via the position instead:

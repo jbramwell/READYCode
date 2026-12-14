@@ -1547,7 +1547,7 @@ public class MainViewModel : INotifyPropertyChanged
     // does, but the debounce window is short enough not to matter in practice for a deploy click.
     private void ActivateErrorsPanelIfDiagnostics()
     {
-        if (ActiveTab != null && ActiveTab.Diagnostics.Count > 0)
+        if (ActiveTab != null && ActiveTab.Diagnostics.Any(d => d.Severity == Diagnostics.DiagnosticSeverity.Error))
             IsErrorsPanelActive = true;
     }
 

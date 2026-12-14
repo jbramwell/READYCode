@@ -1,27 +1,22 @@
 // Copyright (c) 2026 Moonspace Labs, LLC
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
-using System.Text.RegularExpressions;
 using System.Windows.Media;
 using ICSharpCode.AvalonEdit.Document;
 using ICSharpCode.AvalonEdit.Rendering;
+using ReadyCode.Assembler;
 
 namespace ReadyCode.Editor;
 
 /// <summary>
-/// Highlights colon-terminated labels at the start of a line (e.g. "LOOP:" in "LOOP: LDA $00"),
-/// the one label form understood consistently across assembler dialects. Colon-less label
-/// conventions (disambiguated by indentation in some assemblers) aren't recognized, since that
-/// convention isn't universal.
+/// Highlights the label at the start of a line: a colon-terminated one ("LOOP:" in "LOOP: LDA $00"),
+/// or one in column 1 without a colon ("LOOP" in "LOOP LDA $00", or "DONE" on its own line), the
+/// 64tass / ACME / DASM convention. Uses <see cref="AsmLineParser.TryMatchLabel"/>, the same rules
+/// the assembler uses, so a column-1 mnemonic ("RTS") or constant ("SCREEN = $0400") isn't
+/// highlighted as a label.
 /// </summary>
 public class AsmLabelColorizer : DocumentColorizingTransformer
 {
-    #region Private Fields
-
-    private static readonly Regex _labelPattern = new(@"^\s*([A-Za-z_][A-Za-z0-9_]*):", RegexOptions.Compiled);
-
-    #endregion
-
     #region Public Properties
 
     /// <summary>
@@ -40,12 +35,12 @@ public class AsmLabelColorizer : DocumentColorizingTransformer
     protected override void ColorizeLine(DocumentLine line)
     {
         string text = CurrentContext.Document.GetText(line);
-        Match m = _labelPattern.Match(text);
-        if (!m.Success) return;
+        int commentIndex = text.IndexOf(';');
+        if (commentIndex >= 0) text = text[..commentIndex];
+        if (!AsmLineParser.TryMatchLabel(text, out int nameStart, out int nameLength, out bool hasColon)) return;
 
-        var nameGroup = m.Groups[1];
-        int start = line.Offset + nameGroup.Index;
-        int end = start + nameGroup.Length + 1; // include the trailing colon
+        int start = line.Offset + nameStart;
+        int end = start + nameLength + (hasColon ? 1 : 0); // include a trailing colon
         ChangeLinePart(start, end, e => e.TextRunProperties.SetForegroundBrush(LabelBrush));
     }
 

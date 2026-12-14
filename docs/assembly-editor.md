@@ -52,7 +52,9 @@ There is no macro support.
 
 ## Labels and constants
 
-Labels are declared with a trailing colon (`label:`) and are case-sensitive, along with constants. Symbol expressions like `msgptr+1` are supported when referencing a label or constant with an offset. Assembly happens in two passes, so labels can be referenced before they are declared later in the file.
+Labels are declared with a trailing colon (`label:`) and are case-sensitive, along with constants. As in 64tass, ACME and DASM, the colon is optional for a label that starts in column 1: `LOOP lda #1` and `LOOP: lda #1` mean the same, and `DONE` alone on a line labels the address there. A word in column 1 isn't a label when it's a 6502 mnemonic (`RTS` in column 1 is an instruction) or when `=` follows it (`SCREEN = $0400` declares a constant), and an indented word is only a label if it has a colon. `A`, `X` and `Y` are register names, so they can't be used as labels. Symbol expressions like `msgptr+1` are supported when referencing a label or constant with an offset. Assembly happens in two passes, so labels can be referenced before they are declared later in the file.
+
+Because a mistyped mnemonic in column 1 (`RST` for `RTS`) becomes a label, the editor warns about any label written without a colon that nothing refers to. The warning appears as a yellow squiggle and in the Errors panel's **Warnings**, and doesn't stop the program assembling. Labels with a colon aren't warned about, since an unused one such as an entry point is usually deliberate.
 
 A constant's value is usually a plain number, and like labels, those can be declared anywhere in the file regardless of where they're used. A constant's value can also be `*` (the current address at that point in the file) or another label/constant, optionally with an offset (e.g. `data+15`, or `size = * - start` to compute a data block's byte count) - but a constant defined this way can only reference a symbol that appears *earlier* in the file, since its value depends on where assembly has reached rather than being a fixed number.
 

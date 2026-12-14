@@ -132,10 +132,16 @@ public partial class MainWindow
                         Tab = tab,
                         Offset = diag.Offset,
                         Length = diag.Length,
+                        Severity = diag.Severity == DiagnosticSeverity.Warning ? "Warning" : "Error",
                     });
                 }
             }
         }
+
+        int warningCount = ViewModel.ErrorListRows.Count(r => r.Severity == "Warning");
+        int errorCount = ViewModel.ErrorListRows.Count - warningCount;
+        ErrorsErrorCountText.Text = errorCount == 1 ? "1 Error" : $"{errorCount} Errors";
+        ErrorsWarningCountText.Text = warningCount == 1 ? "1 Warning" : $"{warningCount} Warnings";
 
         bool lintingOff = !ViewModel.Settings.EnableLinting;
         ErrorsEmptyStateText.Text = lintingOff
@@ -158,7 +164,8 @@ public partial class MainWindow
         // tab needs a fresh pass, to cover the case of saving within the 300ms debounce window.
         if (ReferenceEquals(tab, ViewModel.ActiveTab))
             RunDiagnostics();
-        if (tab.Diagnostics.Count > 0)
+        // Warnings alone don't open it - they shouldn't pull focus on every Save.
+        if (tab.Diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error))
             ViewModel.IsErrorsPanelActive = true;
     }
 
@@ -188,6 +195,7 @@ public partial class MainWindow
     private void ApplyErrorsFilter()
     {
         bool showErrors = ErrorsSeverityErrorToggle.IsChecked == true;
+        bool showWarnings = ErrorsSeverityWarningToggle.IsChecked == true;
         string search = ErrorsSearchBox.Text;
         bool activeTabOnly = ErrorsScopeCombo.SelectedItem is ComboBoxItem { Content: "Active Tab" };
 
@@ -198,7 +206,7 @@ public partial class MainWindow
         CollectionViewSource.GetDefaultView(ViewModel.ErrorListRows).Filter = obj =>
         {
             if (obj is not ErrorListRow row) return false;
-            if (!showErrors) return false; // no other severity exists today - see §10.2
+            if (!(row.Severity == "Warning" ? showWarnings : showErrors)) return false;
             if (activeTabOnly && !ReferenceEquals(row.Tab, ViewModel.ActiveTab)) return false;
             return string.IsNullOrWhiteSpace(search)
                 || row.Message.Contains(search, StringComparison.OrdinalIgnoreCase)

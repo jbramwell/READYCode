@@ -57,6 +57,7 @@ public class Asm6502Assembler
             parsedLines.Add(parser.ParseLine(rawLines[i], i + 1));
 
         var errors = new List<AssemblyError>();
+        var warnings = FindUnusedColonlessLabels(parsedLines);
 
         // Pass 0: collect every "NAME = value" constant declaration whose value is a plain
         // numeric literal, up front, so - like a label - it can be referenced before or after its
@@ -177,7 +178,7 @@ public class Asm6502Assembler
         }
 
         if (errors.Count > 0)
-            return new AssemblyResult { Success = false, Errors = errors, Origin = origin, HasExplicitOrigin = customOrigin != null, Labels = labelAddresses, Constants = constants, ParsedLines = parsedLines };
+            return new AssemblyResult { Success = false, Errors = errors, Origin = origin, HasExplicitOrigin = customOrigin != null, Labels = labelAddresses, Constants = constants, ParsedLines = parsedLines, Warnings = warnings };
 
         // Pass 2: emit real bytes, resolving label references now that every address is known.
         var codeBytes = new List<byte>();
@@ -250,7 +251,7 @@ public class Asm6502Assembler
         }
 
         if (errors.Count > 0)
-            return new AssemblyResult { Success = false, Errors = errors, Origin = origin, HasExplicitOrigin = customOrigin != null, Labels = labelAddresses, Constants = constants, ParsedLines = parsedLines };
+            return new AssemblyResult { Success = false, Errors = errors, Origin = origin, HasExplicitOrigin = customOrigin != null, Labels = labelAddresses, Constants = constants, ParsedLines = parsedLines, Warnings = warnings };
 
         byte[] prgBytes;
         if (customOrigin != null || standaloneOutput)
@@ -268,12 +269,45 @@ public class Asm6502Assembler
         {
             Success = true, PrgBytes = prgBytes, Origin = origin, HasExplicitOrigin = customOrigin != null,
             Labels = labelAddresses, Constants = constants, ListingEntries = listingEntries, ParsedLines = parsedLines,
+            Warnings = warnings,
         };
     }
 
     #endregion
 
     #region Private Methods
+
+    // A label written without a colon looks exactly like a mistyped mnemonic in column 1 ("RST"
+    // for "RTS" becomes a label, silently, and the instruction is lost) - so one that nothing
+    // refers to gets a warning. Labels with a colon are deliberate, and often unused on purpose
+    // (an entry point such as "START:"), so they don't.
+    private static List<AssemblyError> FindUnusedColonlessLabels(IReadOnlyList<ParsedAsmLine> lines)
+    {
+        var referenced = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var line in lines)
+        {
+            if (line.SymbolName != null) referenced.Add(line.SymbolName);
+            if (line.OffsetSymbolName != null) referenced.Add(line.OffsetSymbolName);
+            foreach (var entry in line.WordData ?? [])
+                if (entry.SymbolName != null) referenced.Add(entry.SymbolName);
+            foreach (var entry in line.ByteSymbols ?? [])
+                referenced.Add(entry.SymbolName);
+        }
+
+        var warnings = new List<AssemblyError>();
+        foreach (var line in lines)
+        {
+            if (line.LabelHasNoColon && line.Label != null && !referenced.Contains(line.Label))
+            {
+                string hint = line.Mnemonic == null && line.ByteData == null && line.WordData == null
+                    && line.Label.Length == 3
+                    ? $" If \"{line.Label}\" was meant to be an instruction, check its spelling."
+                    : string.Empty;
+                warnings.Add(new AssemblyError(line.LineNumber, $"Label \"{line.Label}\" is never used.{hint}"));
+            }
+        }
+        return warnings;
+    }
 
     // Resolves a parsed line's operand shape into a concrete addressing mode, validating it
     // against the mnemonic's legal modes. A bare literal - or a reference to a known constant,
