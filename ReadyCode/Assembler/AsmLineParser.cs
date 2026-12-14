@@ -72,7 +72,8 @@ public enum AddressSizeOverride
 /// <param name="NumericValue">The entry's numeric value, or null if it references a symbol.</param>
 /// <param name="SymbolName">The entry's referenced symbol name, or null if it is a numeric literal.</param>
 /// <param name="SymbolOffset">A constant integer added to <paramref name="SymbolName"/>'s resolved value (e.g. the "+1" in "msgptr+1"), 0 if none.</param>
-public sealed record AsmWordEntry(int? NumericValue, string? SymbolName, int SymbolOffset = 0);
+/// <param name="Text">The entry as written (e.g. "LABEL+1"), for error messages; null if unknown.</param>
+public sealed record AsmWordEntry(int? NumericValue, string? SymbolName, int SymbolOffset = 0, string? Text = null);
 
 /// <summary>Which part of a value a ".byte" entry takes.</summary>
 public enum AsmBytePart
@@ -588,7 +589,13 @@ public class AsmLineParser
         if (opIdx < 0) return true;
 
         baseText = text[..opIdx].Trim();
-        return int.TryParse(text[opIdx..].Trim(), out offset);
+
+        // The offset is a number in any of the literal forms ("+1", "+$100", "-%10"); a symbol
+        // isn't accepted here.
+        if (!TryParseValue(text[(opIdx + 1)..], out int magnitude, out string? offsetSymbol, out _) || offsetSymbol != null)
+            return false;
+        offset = text[opIdx] == '-' ? -magnitude : magnitude;
+        return true;
     }
 
     // Splits a constant's value expression "A" or "A + B" / "A - B" into its base and (optional)
@@ -801,8 +808,8 @@ public class AsmLineParser
             }
 
             result.Add(symbol != null
-                ? new AsmWordEntry(null, symbol, offset)
-                : new AsmWordEntry(value + offset, null));
+                ? new AsmWordEntry(null, symbol, offset, token)
+                : new AsmWordEntry(value + offset, null, Text: token));
         }
 
         entries = result;

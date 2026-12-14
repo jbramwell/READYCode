@@ -1332,6 +1332,58 @@ public class Asm6502AssemblerTests
         Assert.Contains(result.Errors, e => e.LineNumber == 3 && e.Message.Contains("65536"));
     }
 
+    // ── Expressions in .byte / .word (MSGPTR = $FB, * = $C000) ───────────────────
+
+    [Theory]
+    [InlineData(".byte MSGPTR", new byte[] { 0xFB })]
+    [InlineData(".byte $8D,MSGPTR+1,$00", new byte[] { 0x8D, 0xFC, 0x00 })]
+    [InlineData(".byte MSGPTR-$FB", new byte[] { 0x00 })]
+    [InlineData("START: .word START", new byte[] { 0x00, 0xC0 })]
+    [InlineData(".word MSGPTR, MSGPTR+$100", new byte[] { 0xFB, 0x00, 0xFB, 0x01 })]
+    [InlineData(".byte <$C034,>$C034", new byte[] { 0x34, 0xC0 })]
+    [InlineData("IRQ: .byte <IRQ,>IRQ", new byte[] { 0x00, 0xC0 })]
+    public void Assemble_DataExpressions_UseTheOperandEvaluator(string data, byte[] expected)
+    {
+        Assert.Equal(expected, CodeOf(AssembleWithMsgptrAtC000(data)));
+    }
+
+    // The "+N"/"-N" offset accepts every number format, in instruction operands as in data.
+    [Theory]
+    [InlineData("lda MSGPTR+$01", new byte[] { 0xA5, 0xFC })]
+    [InlineData("lda MSGPTR+$10", new byte[] { 0xAD, 0x0B, 0x01 })]
+    [InlineData("lda MSGPTR-%11", new byte[] { 0xA5, 0xF8 })]
+    [InlineData("lda #MSGPTR-$F0", new byte[] { 0xA9, 0x0B })]
+    public void Assemble_OperandOffset_AcceptsHexAndBinary(string source, byte[] expected)
+    {
+        Assert.Equal(expected, CodeOf(AssembleWithMsgptrAtC000(source)));
+    }
+
+    [Fact]
+    public void Assemble_WordForwardReference_IsTheLaterLabelsAddress()
+    {
+        var result = AssembleWithMsgptrAtC000(".word LATER\nnop\nLATER: rts");
+
+        Assert.Equal(0xC003, result.Labels["LATER"]);
+        Assert.Equal(new byte[] { 0x03, 0xC0, 0xEA, 0x60 }, CodeOf(result));
+    }
+
+    [Theory]
+    // Multiplication isn't part of the operand syntax, so it's rejected as invalid (rather than
+    // assembled and found to be out of range).
+    [InlineData(".byte MSGPTR*2", "Invalid .byte value \"MSGPTR*2\"")]
+    [InlineData(".byte UNDEFINED", "Undefined label \"UNDEFINED\"")]
+    [InlineData(".word UNDEFINED+1", "Undefined label \"UNDEFINED\"")]
+    [InlineData(".byte MSGPTR+5", ".byte value MSGPTR+5 is 256 ($100), which doesn't fit a byte")]
+    [InlineData("TOP = $FFFF\n.word TOP+1", ".word value TOP+1 is 65536 ($10000), which doesn't fit 16 bits")]
+    public void Assemble_DataExpressions_ReportTheLineAndExpression(string data, string expectedMessage)
+    {
+        var result = new Asm6502Assembler().Assemble("* = $C000\nMSGPTR = $FB\n" + data);
+        int dataLine = 3 + data.Count(c => c == '\n');
+
+        Assert.False(result.Success);
+        Assert.Contains(result.Errors, e => e.LineNumber == dataLine && e.Message.Contains(expectedMessage, StringComparison.Ordinal));
+    }
+
     // ── Labels without a colon (64tass / ACME / DASM) ─────────────────────────────
 
     [Fact]
@@ -1530,6 +1582,15 @@ public class Asm6502AssemblerTests
         var result = new Asm6502Assembler().Assemble("* = $0360\n" + source);
         Assert.True(result.Success, string.Join("; ", result.Errors.Select(e => $"L{e.LineNumber}: {e.Message}")));
         Assert.Equal(new byte[] { 0x60, 0x03 }, result.PrgBytes![..2]);
+        return result;
+    }
+
+    // Assembles at "* = $C000" with the constant MSGPTR = $FB, failing with the errors if it
+    // doesn't assemble.
+    private static AssemblyResult AssembleWithMsgptrAtC000(string source)
+    {
+        var result = new Asm6502Assembler().Assemble("* = $C000\nMSGPTR = $FB\n" + source);
+        Assert.True(result.Success, string.Join("; ", result.Errors.Select(e => $"L{e.LineNumber}: {e.Message}")));
         return result;
     }
 

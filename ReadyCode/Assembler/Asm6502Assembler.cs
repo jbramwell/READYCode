@@ -231,7 +231,9 @@ public class Asm6502Assembler
 
                         if (wordValue is < 0 or > 0xFFFF)
                         {
-                            errors.Add(new AssemblyError(line.LineNumber, $"Value {wordValue} does not fit a 16-bit operand (0-65535)."));
+                            errors.Add(new AssemblyError(line.LineNumber, entry.Text != null
+                                ? $".word value {entry.Text} is {wordValue} (${wordValue:X}), which doesn't fit 16 bits (0-65535)."
+                                : $"Value {wordValue} does not fit a 16-bit operand (0-65535)."));
                             continue;
                         }
 
