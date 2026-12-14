@@ -151,6 +151,7 @@ public partial class MainWindow
         InitializeCloneCommand();
         InitializeGitGraph();
         InitializeGitHubCommands();
+        InitializeRemoteCommands();
         InitializeGitGutter();
         InitializeAutoFetch();
 

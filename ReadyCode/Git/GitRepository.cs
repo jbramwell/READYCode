@@ -864,6 +864,136 @@ public sealed class GitRepository
     }
 
     /// <summary>
+    /// Gets the repository's remotes with their URLs, by name.
+    /// </summary>
+    /// <param name="cancellationToken">Stops the command when cancelled.</param>
+    /// <exception cref="GitCommandException">Git couldn't list the remotes.</exception>
+    public async Task<IReadOnlyList<GitRemote>> GetRemoteDetailsAsync(CancellationToken cancellationToken = default)
+    {
+        var result = await Runner.RunAsync(Root, ["remote", "--verbose"], cancellationToken: cancellationToken);
+        ThrowIfFailed("remote", result);
+        return ParseRemoteList(result.StdOut);
+    }
+
+    /// <summary>
+    /// Parses <c>git remote --verbose</c>: a "name URL (fetch)" and a "name URL (push)" line per remote.
+    /// </summary>
+    /// <param name="output">Git's output.</param>
+    public static IReadOnlyList<GitRemote> ParseRemoteList(string output)
+    {
+        var fetch = new Dictionary<string, string>(StringComparer.Ordinal);
+        var push = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (string raw in output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            int tab = raw.IndexOf('\t');
+            int kind = raw.LastIndexOf(" (", StringComparison.Ordinal);
+            if (tab <= 0 || kind <= tab) continue;
+            string name = raw[..tab];
+            string url = raw[(tab + 1)..kind].Trim();
+            if (raw.EndsWith("(push)", StringComparison.Ordinal)) push[name] = url;
+            else fetch.TryAdd(name, url);
+        }
+
+        return fetch.Keys.Union(push.Keys)
+            .Order(StringComparer.OrdinalIgnoreCase)
+            .Select(name =>
+            {
+                string fetchUrl = fetch.GetValueOrDefault(name) ?? push[name];
+                return new GitRemote(name, fetchUrl, push.GetValueOrDefault(name) ?? fetchUrl);
+            })
+            .ToList();
+    }
+
+    /// <summary>
+    /// Checks a name for a new remote (or a new name for one), the way <c>git remote add</c> would.
+    /// </summary>
+    /// <param name="name">The name.</param>
+    /// <param name="currentName">When renaming, the remote's name now, which the new name may match; otherwise null.</param>
+    /// <param name="cancellationToken">Stops the command when cancelled.</param>
+    /// <returns>Why the name can't be used, or null if it can.</returns>
+    public async Task<string?> ValidateRemoteNameAsync(string name, string? currentName = null, CancellationToken cancellationToken = default)
+    {
+        name = name.Trim();
+        if (name.Length == 0) return "Enter a name for the remote, such as \"origin\" or \"upstream\".";
+        if (string.Equals(name, currentName, StringComparison.Ordinal)) return null;
+        if (name.Any(char.IsWhiteSpace)) return "Remote names can't contain spaces. Try a hyphen instead.";
+
+        var check = await Runner.RunAsync(Root, ["check-ref-format", $"refs/remotes/{name}/test"], cancellationToken: cancellationToken);
+        if (!check.Success || name.Contains('/'))
+            return $"\"{name}\" isn't a valid remote name. Names can't contain \"/\", \"..\", \"~\", \"^\", \":\", \"?\", \"*\", \"[\" or \"\\\".";
+
+        var remotes = await GetRemotesAsync(cancellationToken);
+        return remotes.Any(r => string.Equals(r, name, StringComparison.OrdinalIgnoreCase) && !string.Equals(r, currentName, StringComparison.Ordinal))
+            ? $"A remote named \"{name}\" already exists." : null;
+    }
+
+    /// <summary>
+    /// Adds a remote.
+    /// </summary>
+    /// <param name="name">Its name.</param>
+    /// <param name="url">Its URL.</param>
+    /// <param name="cancellationToken">Stops the command when cancelled.</param>
+    /// <exception cref="GitCommandException">Git refused, for example because the name is taken.</exception>
+    public async Task AddRemoteAsync(string name, string url, CancellationToken cancellationToken = default)
+    {
+        var result = await Runner.RunAsync(Root, ["remote", "add", "--", name, url.Trim()], cancellationToken: cancellationToken);
+        ThrowIfFailed("remote add", result);
+    }
+
+    /// <summary>
+    /// Renames a remote. Git moves its remote-tracking branches and keeps the local branches
+    /// that track it pointing at it.
+    /// </summary>
+    /// <param name="name">Its name now.</param>
+    /// <param name="newName">Its new name.</param>
+    /// <param name="cancellationToken">Stops the command when cancelled.</param>
+    /// <exception cref="GitCommandException">Git refused, for example because the new name is taken.</exception>
+    public async Task RenameRemoteAsync(string name, string newName, CancellationToken cancellationToken = default)
+    {
+        var result = await Runner.RunAsync(Root, ["remote", "rename", "--", name, newName], cancellationToken: cancellationToken);
+        ThrowIfFailed("remote rename", result);
+    }
+
+    /// <summary>
+    /// Changes the URL a remote fetches from (and pushes to, unless it has a separate push URL).
+    /// </summary>
+    /// <param name="name">The remote.</param>
+    /// <param name="url">The new URL.</param>
+    /// <param name="cancellationToken">Stops the command when cancelled.</param>
+    /// <exception cref="GitCommandException">There's no such remote.</exception>
+    public async Task SetRemoteUrlAsync(string name, string url, CancellationToken cancellationToken = default)
+    {
+        var result = await Runner.RunAsync(Root, ["remote", "set-url", "--", name, url.Trim()], cancellationToken: cancellationToken);
+        ThrowIfFailed("remote set-url", result);
+    }
+
+    /// <summary>
+    /// Removes a remote, with its remote-tracking branches; local branches that tracked it stop
+    /// tracking anything. Nothing on the server changes.
+    /// </summary>
+    /// <param name="name">The remote.</param>
+    /// <param name="cancellationToken">Stops the command when cancelled.</param>
+    /// <exception cref="GitCommandException">There's no such remote.</exception>
+    public async Task RemoveRemoteAsync(string name, CancellationToken cancellationToken = default)
+    {
+        var result = await Runner.RunAsync(Root, ["remote", "remove", "--", name], cancellationToken: cancellationToken);
+        ThrowIfFailed("remote remove", result);
+    }
+
+    /// <summary>
+    /// Fetches from one remote, removing remote-tracking branches deleted there.
+    /// </summary>
+    /// <param name="name">The remote.</param>
+    /// <param name="cancellationToken">Stops the command when cancelled.</param>
+    /// <exception cref="GitCommandException">The fetch failed - the URL is wrong, or signing in failed.</exception>
+    public async Task FetchRemoteAsync(string name, CancellationToken cancellationToken = default)
+    {
+        var result = await Runner.RunAsync(Root, ["fetch", "--quiet", "--prune", "--", name],
+            timeout: NetworkTimeout, cancellationToken: cancellationToken);
+        ThrowIfFailed("fetch", result);
+    }
+
+    /// <summary>
     /// Gets the remote the current branch belongs to: the one its upstream is on, otherwise
     /// <c>origin</c>, otherwise the only remote. Null when there's no remote, or several and the
     /// branch tracks none of them.

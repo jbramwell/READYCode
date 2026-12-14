@@ -212,6 +212,15 @@ Enter the repository's URL. On GitHub, it's under the green **Code** button. If 
 
 The clone runs in the background, with the status bar's sync arrows spinning and a **Cancel** button. A private repository on GitHub may show the Git Credential Manager's sign-in window. When the clone is done, READYCode opens the new folder. If a folder is already open, it asks first. If the clone fails or you cancel it, nothing is left behind.
 
+## Remotes
+
+A remote is a server your repository pushes to and pulls from. It's usually `origin`, the repository you cloned from or published to. **Git > Manage Remotes...** (also in the **...** menu) lists the repository's remotes with their URLs:
+
+- **Add...** adds a remote: enter a name and its URL (from the **Code** button on the repository's GitHub page). The first remote is named `origin` for you, and a repository URL on the clipboard fills itself in. READYCode fetches from the new remote straight away unless you clear **Fetch from the remote after adding it**.
+- **Edit...** (or double-click) renames a remote or changes its URL - for example after the repository moves, or to switch between HTTPS and SSH. Branches tracking a renamed remote keep tracking it.
+- **Fetch** fetches from the selected remote only.
+- **Remove...** removes a remote after asking. Its remote branches disappear from READYCode and any branches tracking it stop tracking anything; nothing on the server is deleted.
+
 ## GitHub
 
 For a repository on github.com, **Git > GitHub** opens GitHub's pages for it in your browser. READYCode works out the addresses from the repository's remote (the one your branch tracks, otherwise `origin`), so you don't need to sign in to anything. The commands are unavailable when the remote isn't on GitHub.
@@ -241,6 +250,7 @@ For a repository on github.com, **Git > GitHub** opens GitHub's pages for it in 
 | Open in File Explorer | Opens the repository's top folder in Windows File Explorer |
 | Open in Terminal | Opens Windows Terminal (or Command Prompt) in the repository's top folder |
 | Initialize Repository | Creates a new repository in the open folder (shown only when the folder isn't in one) |
+| Manage Remotes... | Lists, adds, edits, fetches from and removes remotes. See [Remotes](#remotes) |
 | Settings... | Opens Preferences > Source Control |
 
 READYCode doesn't switch or create branches, or list older stashes, yet. Use Git from a terminal for those. **Open in Terminal** opens one in the right folder. READYCode notices the changes Git makes and updates the panel.

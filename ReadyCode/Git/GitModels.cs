@@ -405,3 +405,15 @@ public sealed record GitCommit(string Id, string ShortId, IReadOnlyList<string> 
 /// <param name="Path">The file's path relative to the repository root, with forward slashes.</param>
 /// <param name="Status">What the commit did to it: Added, Modified or Deleted.</param>
 public sealed record GitCommitFile(string Path, GitDisplayStatus Status);
+
+/// <summary>
+/// One of the repository's remotes, as Git › Manage Remotes lists it.
+/// </summary>
+/// <param name="Name">The remote's name, such as <c>origin</c>.</param>
+/// <param name="FetchUrl">Where Git fetches from.</param>
+/// <param name="PushUrl">Where Git pushes to - normally the same as <paramref name="FetchUrl"/>.</param>
+public sealed record GitRemote(string Name, string FetchUrl, string PushUrl)
+{
+    /// <summary>Gets whether pushes go somewhere other than fetches.</summary>
+    public bool HasSeparatePushUrl => !string.Equals(FetchUrl, PushUrl, StringComparison.Ordinal);
+}

@@ -2539,6 +2539,8 @@
                 <MenuItem x:Name="GitInitMenuItem"
                         Header="_Initialize Repository"
                         Command="{Binding GitInitCommand}"/>
+                <MenuItem Header="Mana_ge Remotes..."
+                        Command="{Binding GitManageRemotesCommand}"/>
                 <Separator/>
                 <MenuItem Header="_Settings..."
                         Command="{Binding GitSettingsCommand}">
@@ -4600,6 +4602,8 @@
                                                         Command="{Binding GitSyncCommand}"/>
                                                 <MenuItem Header="_Fetch"
                                                         Command="{Binding GitFetchCommand}"/>
+                                                <MenuItem Header="Manage _Remotes..."
+                                                        Command="{Binding GitManageRemotesCommand}"/>
                                                 <Separator/>
                                                     <MenuItem Header="_Branch">
                                                         <MenuItem Header="S_witch Branch..."
