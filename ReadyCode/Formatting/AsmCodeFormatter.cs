@@ -81,7 +81,7 @@ public static class AsmCodeFormatter
             workingLine = indent + mnemonic.ToUpperInvariant() + rest;
         }
 
-        int semicolonIndex = workingLine.IndexOf(';');
+        int semicolonIndex = AsmLineParser.FindCommentStart(workingLine);
         if (semicolonIndex > 0)
         {
             string codePart = workingLine[..semicolonIndex];

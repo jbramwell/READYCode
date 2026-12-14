@@ -47,6 +47,22 @@ public class BasicTokenizer
     #region Public Methods
 
     /// <summary>
+    /// Converts a character inside a string literal to the PETSCII byte BASIC stores for it - the
+    /// one conversion shared by BASIC string literals and the assembler's ".text"/".null"
+    /// strings, so both produce the same bytes. The editor holds PETSCII as characters whose code
+    /// is the PETSCII byte itself (letters and digits as in ASCII, control codes such as
+    /// {CLR} as U+0093), so the byte is the character's code, unchanged and with its case kept.
+    /// </summary>
+    /// <param name="c">The source character.</param>
+    /// <param name="value">The PETSCII byte; for a character above U+00FF, its low byte.</param>
+    /// <returns>False if the character has no PETSCII byte (its code is above U+00FF).</returns>
+    public static bool TryGetStringLiteralByte(char c, out byte value)
+    {
+        value = unchecked((byte)c);
+        return c <= 0xFF;
+    }
+
+    /// <summary>
     /// Tokenizes a single BASIC line (without the line number prefix).
     /// </summary>
     public TokenizeLineResult TokenizeLine(string line)
@@ -84,7 +100,12 @@ public class BasicTokenizer
                     tokens.Add((byte)'"');
                     pos++;
                     while (pos < line.Length && line[pos] != '"')
-                        tokens.Add((byte)line[pos++]);
+                    {
+                        // A character with no PETSCII byte is truncated here, as it always has
+                        // been; the assembler, which shares this conversion, reports it instead.
+                        TryGetStringLiteralByte(line[pos++], out byte petscii);
+                        tokens.Add(petscii);
+                    }
                     if (pos < line.Length) { tokens.Add((byte)'"'); pos++; }
                     continue;
                 }

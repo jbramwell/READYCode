@@ -84,7 +84,7 @@ public class AsmTokensTests
     {
         var directiveNames = AsmTokens.Directives.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-        Assert.Equal(new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".org", "*", ".byte", ".text", ".word", ".label", ".encoding" }, directiveNames);
+        Assert.Equal(new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".org", "*", ".byte", ".text", ".null", ".word", ".label", ".encoding" }, directiveNames);
     }
 
     [Fact]

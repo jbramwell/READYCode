@@ -97,7 +97,8 @@ public enum AsmBytePart
 /// <param name="SymbolOffset">A constant added to the symbol's value (e.g. the "+1" in "MSGPTR+1"), 0 if none.</param>
 /// <param name="Part">Which byte of the value to emit.</param>
 /// <param name="Text">The entry as written, for error messages.</param>
-public sealed record AsmByteSymbol(int Index, string SymbolName, int SymbolOffset, AsmBytePart Part, string Text);
+/// <param name="Directive">The directive the entry is on (".byte", ".text" or ".null"), for error messages.</param>
+public sealed record AsmByteSymbol(int Index, string SymbolName, int SymbolOffset, AsmBytePart Part, string Text, string Directive = ".byte");
 
 /// <summary>
 /// The result of parsing a single line of 6502 assembly source.
@@ -233,13 +234,29 @@ public class AsmLineParser
     #region Public Methods
 
     /// <summary>
+    /// Finds where a line's ";" comment starts, skipping any ";" inside a double-quoted string
+    /// (as in <c>.text "A;B"</c>), or -1 if the line has no comment.
+    /// </summary>
+    /// <param name="line">The source line.</param>
+    public static int FindCommentStart(string line)
+    {
+        bool inString = false;
+        for (int i = 0; i < line.Length; i++)
+        {
+            if (line[i] == '"') inString = !inString;
+            else if (line[i] == ';' && !inString) return i;
+        }
+        return -1;
+    }
+
+    /// <summary>
     /// Parses a single source line (with no line-ending characters).
     /// </summary>
     /// <param name="rawLine">The raw source line text.</param>
     /// <param name="lineNumber">The 1-based source line number, used for error reporting.</param>
     public ParsedAsmLine ParseLine(string rawLine, int lineNumber)
     {
-        int commentIdx = rawLine.IndexOf(';');
+        int commentIdx = FindCommentStart(rawLine);
         string code = commentIdx >= 0 ? rawLine[..commentIdx] : rawLine;
 
         if (!TryMatchLabel(code, out int labelStart, out int labelLength, out bool hasColon))
@@ -359,18 +376,26 @@ public class AsmLineParser
             return new ParsedAsmLine(lineNumber, label, null, OperandForm.None, null, null, null);
         }
 
-        // ".byte"/".text" directives (e.g. .byte "HELLO", $0d, $00) - a comma-separated list of
-        // quoted strings (each character becomes a byte per the active ".encoding" above - a
-        // plain character code, unchanged, unless ".encoding" has set something else) and/or
-        // numeric literals and/or symbol references (constants or labels, with an optional "+N"
-        // and "<"/">" for the low/high byte). ".text" is a pure alias of ".byte" - both directive
-        // names exist only to let source express intent (data vs. text), the grammar is
-        // identical. Checked before the mnemonic/operand split below since these directives have
-        // their own comma-delimited grammar rather than a single operand.
-        if (IsDirective(code, ".byte", out string byteArgs) || IsDirective(code, ".text", out byteArgs))
+        // ".byte"/".text"/".null" directives (e.g. .text "HELLO", $0d, $00) - a comma-separated
+        // list of quoted strings (each character becomes a byte per the active ".encoding" above -
+        // by default the PETSCII conversion BASIC uses for string literals, unless ".encoding" has
+        // set something else) and/or numeric literals and/or symbol references (constants or
+        // labels, with an optional "+N" and "<"/">" for the low/high byte). ".text" is a pure
+        // alias of ".byte" - both names exist only to let source express intent (data vs. text) -
+        // and ".null" is the same list with a 0 byte appended, for zero-terminated strings.
+        // Checked before the mnemonic/operand split below since these directives have their own
+        // comma-delimited grammar rather than a single operand.
+        string? dataDirective = IsDirective(code, ".byte", out string byteArgs) ? ".byte"
+            : IsDirective(code, ".text", out byteArgs) ? ".text"
+            : IsDirective(code, ".null", out byteArgs) ? ".null"
+            : null;
+        if (dataDirective != null)
         {
-            if (!TryParseByteDirective(byteArgs, _encoding, out List<byte>? byteData, out List<AsmByteSymbol>? byteSymbols, out string? byteError))
+            if (!TryParseByteDirective(dataDirective, byteArgs, _encoding, out List<byte>? byteData, out List<AsmByteSymbol>? byteSymbols, out string? byteError))
                 return new ParsedAsmLine(lineNumber, label, null, OperandForm.None, null, null, byteError);
+
+            if (dataDirective == ".null")
+                byteData!.Add(0);
 
             return new ParsedAsmLine(lineNumber, label, null, OperandForm.None, null, null, null, ByteData: byteData,
                 ByteSymbols: byteSymbols!.Count > 0 ? byteSymbols : null);
@@ -689,16 +714,20 @@ public class AsmLineParser
         }
     }
 
-    // Parses a ".byte" directive's comma-separated argument list into raw bytes. Each item is
-    // either a double-quoted string (each character encoded per the active AsmTextEncoding - see
-    // AsmTextEncoder), a $hex/%binary/decimal numeric literal in the 0-255 byte range, or a
-    // symbol reference (see TryParseByteEntry), which takes a placeholder byte until the
-    // assembler fills it in - so the line's length is known now either way.
-    private static bool TryParseByteDirective(string argsText, AsmTextEncoding encoding, out List<byte>? bytes, out List<AsmByteSymbol>? symbols, out string? error)
+    // Parses a ".byte"/".text"/".null" directive's comma-separated argument list into raw bytes.
+    // Each item is either a double-quoted string (each character encoded per the active
+    // AsmTextEncoding - see AsmTextEncoder; a comma inside the quotes is part of the string, and
+    // there's no escape syntax, so a quote character is written as its value, 34), a
+    // $hex/%binary/decimal numeric literal in the 0-255 byte range, or a symbol reference (see
+    // TryParseByteEntry), which takes a placeholder byte until the assembler fills it in - so the
+    // line's length is known now either way. directive is the name used in error messages.
+    private static bool TryParseByteDirective(string directive, string argsText, AsmTextEncoding encoding, out List<byte>? bytes, out List<AsmByteSymbol>? symbols, out string? error)
     {
         var result = new List<byte>();
         symbols = [];
         error = null;
+        bytes = null;
+        int itemCount = 0;
         int i = 0;
         int n = argsText.Length;
 
@@ -714,13 +743,19 @@ public class AsmLineParser
                 while (i < n && argsText[i] != '"') i++;
                 if (i >= n)
                 {
-                    bytes = null;
-                    error = "Unterminated string literal in .byte.";
+                    error = $"Unterminated string literal in {directive}: \"{argsText[(start - 1)..]}\" has no closing quote.";
                     return false;
                 }
 
                 foreach (char c in argsText[start..i])
-                    result.Add(AsmTextEncoder.Encode(c, encoding));
+                {
+                    if (!AsmTextEncoder.TryEncode(c, encoding, out byte encoded))
+                    {
+                        error = $"The character '{c}' (U+{(int)c:X4}) in {directive} has no PETSCII equivalent.";
+                        return false;
+                    }
+                    result.Add(encoded);
+                }
                 i++; // consume closing quote
             }
             else
@@ -728,33 +763,29 @@ public class AsmLineParser
                 int start = i;
                 while (i < n && argsText[i] != ',') i++;
                 string token = argsText[start..i].Trim();
-                if (!TryParseByteEntry(token, result.Count, out byte value, out AsmByteSymbol? symbol, out error))
-                {
-                    bytes = null;
+                if (!TryParseByteEntry(directive, token, result.Count, out byte value, out AsmByteSymbol? symbol, out error))
                     return false;
-                }
 
                 result.Add(value);
                 if (symbol != null) symbols.Add(symbol);
             }
+            itemCount++;
 
             while (i < n && char.IsWhiteSpace(argsText[i])) i++;
             if (i >= n) break;
 
             if (argsText[i] != ',')
             {
-                bytes = null;
-                error = $"Expected ',' in .byte list near \"{argsText[i..]}\".";
+                error = $"Expected ',' in {directive} list near \"{argsText[i..]}\".";
                 return false;
             }
 
             i++; // consume comma
         }
 
-        if (result.Count == 0)
+        if (itemCount == 0)
         {
-            bytes = null;
-            error = ".byte requires at least one value.";
+            error = $"{directive} requires at least one value.";
             return false;
         }
 
@@ -820,7 +851,7 @@ public class AsmLineParser
     // with an optional "+N"/"-N", and optionally prefixed "<" or ">" for the low or high byte of
     // a 16-bit value. A number's byte is worked out now; a symbol's value isn't known until the
     // assembler's pass 2, so it gets a placeholder 0 here and is returned to be filled in then.
-    private static bool TryParseByteEntry(string token, int index, out byte value, out AsmByteSymbol? symbol, out string? error)
+    private static bool TryParseByteEntry(string directive, string token, int index, out byte value, out AsmByteSymbol? symbol, out string? error)
     {
         value = 0;
         symbol = null;
@@ -834,25 +865,25 @@ public class AsmLineParser
         if (!TrySplitOffset(text, out string baseText, out int offset)
             || !TryParseValue(baseText, out int number, out string? name, out _))
         {
-            error = $"Invalid .byte value \"{token}\".";
+            error = $"Invalid {directive} value \"{token}\".";
             return false;
         }
 
         if (name != null)
         {
-            symbol = new AsmByteSymbol(index, name, offset, part, token);
+            symbol = new AsmByteSymbol(index, name, offset, part, token, directive);
             return true;
         }
 
         int whole = number + offset;
         if (part == AsmBytePart.Whole && whole is < 0 or > 0xFF)
         {
-            error = $".byte value {token} is out of range (0-255).";
+            error = $"{directive} value {token} is out of range (0-255).";
             return false;
         }
         if (whole is < 0 or > 0xFFFF)
         {
-            error = $".byte value {token} is out of range (0-65535).";
+            error = $"{directive} value {token} is out of range (0-65535).";
             return false;
         }
 

@@ -207,12 +207,12 @@ public class Asm6502Assembler
                         if (entry.Part == AsmBytePart.Whole && symbolValue is < 0 or > 0xFF)
                         {
                             errors.Add(new AssemblyError(line.LineNumber,
-                                $".byte value {entry.Text} is {symbolValue} (${symbolValue:X}), which doesn't fit a byte (0-255). Use <{entry.Text} or >{entry.Text} for its low or high byte."));
+                                $"{entry.Directive} value {entry.Text} is {symbolValue} (${symbolValue:X}), which doesn't fit a byte (0-255). Use <{entry.Text} or >{entry.Text} for its low or high byte."));
                             continue;
                         }
                         if (symbolValue is < 0 or > 0xFFFF)
                         {
-                            errors.Add(new AssemblyError(line.LineNumber, $".byte value {entry.Text} is {symbolValue}, which doesn't fit 16 bits (0-65535)."));
+                            errors.Add(new AssemblyError(line.LineNumber, $"{entry.Directive} value {entry.Text} is {symbolValue}, which doesn't fit 16 bits (0-65535)."));
                             continue;
                         }
 

@@ -1574,6 +1574,116 @@ public class Asm6502AssemblerTests
 
     #endregion
 
+    #region .text / .null string directives
+
+    [Fact]
+    public void Assemble_TextWithTrailingZero_EmitsPetsciiThenZero()
+    {
+        var result = AssembleAt0360("DEFMSG: .text \"SAMPLE TEXT\",0");
+
+        Assert.Equal(
+            new byte[] { 0x53, 0x41, 0x4D, 0x50, 0x4C, 0x45, 0x20, 0x54, 0x45, 0x58, 0x54, 0x00 },
+            CodeOf(result));
+        Assert.Equal(0x0360, result.Labels["DEFMSG"]);
+    }
+
+    [Fact]
+    public void Assemble_Null_AppendsZeroByte()
+    {
+        var result = AssembleAt0360("DEFMSG: .null \"HI\"");
+
+        Assert.Equal(new byte[] { 0x48, 0x49, 0x00 }, CodeOf(result));
+    }
+
+    [Fact]
+    public void Assemble_Text_CommaInsideQuotesIsPartOfString()
+    {
+        Assert.Equal(new byte[] { 0x41, 0x2C, 0x42 }, CodeOf(AssembleAt0360(".text \"A,B\"")));
+    }
+
+    [Fact]
+    public void Assemble_Text_SemicolonInsideQuotesIsNotAComment()
+    {
+        var result = AssembleAt0360(".text \"A;B\" ; real comment");
+
+        Assert.Equal(new byte[] { 0x41, 0x3B, 0x42 }, CodeOf(result));
+    }
+
+    [Fact]
+    public void Assemble_Text_QuoteWrittenAs34()
+    {
+        Assert.Equal(new byte[] { 0x22, 0x58, 0x22 }, CodeOf(AssembleAt0360(".text 34,\"X\",34")));
+    }
+
+    [Fact]
+    public void Assemble_Text_AdvancesPcByBytesEmitted()
+    {
+        var result = AssembleAt0360("MSG: .text \"AB\"\nNEXT: RTS");
+
+        Assert.Equal(result.Labels["MSG"] + 2, result.Labels["NEXT"]);
+        Assert.Equal(new byte[] { 0x41, 0x42, 0x60 }, CodeOf(result));
+    }
+
+    [Fact]
+    public void Assemble_Null_AdvancesPcIncludingTerminator()
+    {
+        var result = AssembleAt0360("MSG: .null \"AB\"\nNEXT: RTS");
+
+        Assert.Equal(result.Labels["MSG"] + 3, result.Labels["NEXT"]);
+    }
+
+    [Fact]
+    public void Assemble_NullOfEmptyString_EmitsJustZero()
+    {
+        Assert.Equal(new byte[] { 0x00 }, CodeOf(AssembleAt0360(".null \"\"")));
+    }
+
+    [Fact]
+    public void Assemble_Text_UnterminatedStringFails()
+    {
+        var result = new Asm6502Assembler().Assemble("* = $0360\n.text \"ABC");
+
+        Assert.False(result.Success);
+        var error = Assert.Single(result.Errors);
+        Assert.Contains("Unterminated", error.Message);
+        Assert.Contains(".text", error.Message);
+    }
+
+    [Fact]
+    public void Assemble_Text_CharacterWithNoPetsciiByteFails()
+    {
+        var result = new Asm6502Assembler().Assemble("* = $0360\n.text \"5€\"");
+
+        Assert.False(result.Success);
+        var error = Assert.Single(result.Errors);
+        Assert.Contains("'€'", error.Message);
+        Assert.Contains("PETSCII", error.Message);
+    }
+
+    [Fact]
+    public void Assemble_Text_LowercaseMatchesBasicStringLiteral()
+    {
+        const string text = "Hello, World";
+        byte[] basic = new BasicTokenizer().TokenizeLine($"PRINT \"{text}\"").Tokens;
+        int open = Array.IndexOf(basic, (byte)0x22);
+        int close = Array.IndexOf(basic, (byte)0x22, open + 1);
+        byte[] basicString = basic[(open + 1)..close];
+
+        byte[] asm = CodeOf(AssembleAt0360($".text \"{text}\""));
+
+        Assert.Equal(basicString, asm);
+    }
+
+    [Fact]
+    public void Assemble_Text_AcceptsSymbolsLikeByte()
+    {
+        var result = AssembleWithMsgptrAtC000(".text \"A\",MSGPTR,MSGPTR+1");
+
+        Assert.Equal(new byte[] { 0x41, 0xFB, 0xFC }, CodeOf(result));
+    }
+
+    #endregion
+
     #region Private Methods
 
     // Assembles at "* = $0360", failing with the errors if it doesn't assemble.

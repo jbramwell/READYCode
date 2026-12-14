@@ -4,6 +4,7 @@
 using System.Windows.Media;
 using ICSharpCode.AvalonEdit.Document;
 using ICSharpCode.AvalonEdit.Rendering;
+using ReadyCode.Assembler;
 
 namespace ReadyCode.Editor;
 
@@ -32,7 +33,7 @@ public class AsmCommentColorizer : DocumentColorizingTransformer
     protected override void ColorizeLine(DocumentLine line)
     {
         string text = CurrentContext.Document.GetText(line);
-        int idx = text.IndexOf(';');
+        int idx = AsmLineParser.FindCommentStart(text);
         if (idx < 0) return;
 
         int start = line.Offset + idx;

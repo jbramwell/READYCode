@@ -43,10 +43,11 @@ A small set of directives is supported:
 
 - `.org` (or `* = value`, an accepted alias for sources ported from other assemblers) sets the assembly origin (the memory address the code will load at). If used, it must be the first thing in the file.
 - `.byte` / `.text` embeds bytes: numbers, quoted strings, and constants or labels (with an optional `+N`). A symbol's value must fit in a byte; `<NAME` and `>NAME` take the low and high byte of a 16-bit value such as an address.
+- `.text "HELLO",0` and `.null "HELLO"` embed strings. Both take the same comma-separated list as `.byte`; `.null` adds a 0 byte at the end, for zero-terminated strings. Characters are converted to PETSCII exactly as in a BASIC string literal, so a string assembles to the same bytes it would in `PRINT "..."`. A comma or `;` inside the quotes is part of the string. There are no escape sequences: write a quote character as `34`, as in `.text 34,"HI",34`. A character with no PETSCII equivalent is an error.
 - `.word` embeds 16-bit values, either literal or symbolic, each low byte first.
 - A label on a `.byte`, `.text` or `.word` line, such as `WIDTH: .byte 40`, names the address where the data starts, just like a label on an instruction. Values out of range (`.byte` 0-255, `.word` 0-65535) are errors.
 - `NAME = value` (or `.label NAME = value`, an accepted alias for sources ported from KickAssembler) declares a named constant.
-- `.encoding "mode"` sets how quoted strings in `.byte` / `.text` are converted to bytes, from that point in the file onward until the next `.encoding` directive. Supported modes: `ascii` (the default - plain ASCII codes), `petscii_upper` / `petscii_mixed` (PETSCII codes, matching the C64's uppercase-only or upper/lowercase charset), and `screencode_upper` / `screencode_mixed` (the equivalent screen codes, for POKEing text directly into screen memory).
+- `.encoding "mode"` sets how quoted strings in `.byte` / `.text` are converted to bytes, from that point in the file onward until the next `.encoding` directive. Supported modes: `ascii` (the default - the same conversion as BASIC string literals), `petscii_upper` / `petscii_mixed` (PETSCII codes, matching the C64's uppercase-only or upper/lowercase charset), and `screencode_upper` / `screencode_mixed` (the equivalent screen codes, for POKEing text directly into screen memory).
 
 There is no macro support.
 

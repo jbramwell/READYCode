@@ -10,7 +10,11 @@ namespace ReadyCode.Assembler;
 /// </summary>
 public enum AsmTextEncoding
 {
-    /// <summary>Each character's plain ASCII code, unchanged - the default, and the only mode before an ".encoding" directive is seen.</summary>
+    /// <summary>
+    /// Each character's code, unchanged - the default, and the only mode before an ".encoding"
+    /// directive is seen. This is the PETSCII conversion BASIC string literals use (see
+    /// BasicTokenizer.TryGetStringLiteralByte), so a string assembles to the bytes PRINT "..." stores.
+    /// </summary>
     Ascii,
 
     /// <summary>

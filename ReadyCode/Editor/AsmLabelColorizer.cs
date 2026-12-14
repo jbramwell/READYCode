@@ -35,7 +35,7 @@ public class AsmLabelColorizer : DocumentColorizingTransformer
     protected override void ColorizeLine(DocumentLine line)
     {
         string text = CurrentContext.Document.GetText(line);
-        int commentIndex = text.IndexOf(';');
+        int commentIndex = AsmLineParser.FindCommentStart(text);
         if (commentIndex >= 0) text = text[..commentIndex];
         if (!AsmLineParser.TryMatchLabel(text, out int nameStart, out int nameLength, out bool hasColon)) return;
 
