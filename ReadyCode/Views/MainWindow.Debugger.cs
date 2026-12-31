@@ -28,7 +28,7 @@ public partial class MainWindow
     private void RefreshBreakpointMargin()
     {
         var tab = ViewModel.ActiveTab;
-        if (tab is not { Language: EditorLanguage.Basic, IsHexMode: false, IsCompareMode: false, IsDisassemblyMode: false })
+        if (tab == null || !IsBasicTextTabActive())
         {
             _activeTabLineAddressTable = null;
             _breakpointMargin.EnabledBreakpointLines = new HashSet<int>();
@@ -54,6 +54,29 @@ public partial class MainWindow
         _breakpointMargin.EnabledBreakpointLines = enabledLines;
         _breakpointMargin.DisabledBreakpointLines = disabledLines;
         _breakpointMargin.InvalidateVisual();
+    }
+
+    // Whether the active tab is an ordinary BASIC text tab, the only kind that shows breakpoints.
+    private bool IsBasicTextTabActive() =>
+        ViewModel.ActiveTab is { Language: EditorLanguage.Basic, IsHexMode: false, IsCompareMode: false, IsDisassemblyMode: false };
+
+    // Ctrl+F8 / "Go to Next Breakpoint" and Ctrl+Shift+F8 / "Go to Previous Breakpoint":
+    // moves the caret to the nearest breakpoint in the active tab, enabled or not, wrapping around
+    // at the end or start of the file.
+    private void GoToAdjacentBreakpoint(bool forward)
+    {
+        var tab = ViewModel.ActiveTab;
+        if (tab == null || !IsBasicTextTabActive()) return;
+
+        // Built fresh, since the text may have changed since the gutter was last refreshed.
+        var lineTable = BasicLineAddressTable.Build(tab.Document.Text);
+        int? target = ViewModel.BreakpointStore.FindAdjacentDocumentLine(
+            tab.FilePath ?? tab.FileName, lineTable.BasicLineToDocumentLine, Editor.TextArea.Caret.Line, forward);
+
+        if (target is { } documentLine)
+            MoveCaretToDocumentLine(documentLine);
+        else
+            ViewModel.SetStatus("There are no breakpoints in this file.", StatusType.Warning);
     }
 
     // F9 / "Toggle Breakpoint": same effect as clicking the gutter, but at the caret's line.

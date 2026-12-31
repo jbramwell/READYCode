@@ -192,6 +192,8 @@ public partial class MainWindow : Window
         EditRenumberCommand  = new RelayCommand(_ => ExecuteRenumberCode(), _ => HasNonEmptyBasicActiveTab());
         EditFormatCommand    = new RelayCommand(_ => ExecuteFormatAsmCode(), _ => HasNonEmptyAsmActiveTab());
         EditGoToLineCommand  = new RelayCommand(_ => ExecuteGoToLine(), _ => HasNonEmptyActiveTab());
+        EditGoToNextBreakpointCommand = new RelayCommand(_ => GoToAdjacentBreakpoint(forward: true), _ => IsBasicTextTabActive());
+        EditGoToPreviousBreakpointCommand = new RelayCommand(_ => GoToAdjacentBreakpoint(forward: false), _ => IsBasicTextTabActive());
         GoToDefinitionCommand = new RelayCommand(_ => ExecuteGoToDefinition(), _ => HasNonEmptyActiveTab());
         PreferencesSettingsCommand = new RelayCommand(_ => SettingsPreferences_Click(this, new RoutedEventArgs()));
         FileOpenFolderCommand = new RelayCommand(_ => OpenFolderDialog());
@@ -512,6 +514,10 @@ public partial class MainWindow : Window
     public ICommand EditFormatCommand    { get; }
     /// <summary>Gets the command that opens the Go To Line dialog.</summary>
     public ICommand EditGoToLineCommand  { get; }
+    /// <summary>Gets the command that moves the caret to the next breakpoint in the active tab.</summary>
+    public ICommand EditGoToNextBreakpointCommand { get; }
+    /// <summary>Gets the command that moves the caret to the previous breakpoint in the active tab.</summary>
+    public ICommand EditGoToPreviousBreakpointCommand { get; }
     /// <summary>Gets the command that jumps to the BASIC line targeted by the GOTO/GOSUB line number under the caret.</summary>
     public ICommand GoToDefinitionCommand { get; }
     /// <summary>Gets the command that opens the Preferences dialog.</summary>

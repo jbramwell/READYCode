@@ -103,6 +103,42 @@ public class BreakpointStoreTests
         Assert.Contains((ushort)200, store.DisabledLinesFor("main.bas"));
     }
 
+    [Theory]
+    [InlineData(1, true, 2)]   // before the first
+    [InlineData(2, true, 4)]   // on one: moves to the next, not itself
+    [InlineData(3, true, 4)]   // between two
+    [InlineData(5, true, 2)]   // on the last: wraps to the first
+    [InlineData(6, false, 5)]  // after the last
+    [InlineData(4, false, 2)]  // on one: moves to the previous
+    [InlineData(2, false, 5)]  // on the first: wraps to the last
+    public void FindAdjacentDocumentLine_FindsNearestAndWraps(int current, bool forward, int expected)
+    {
+        var store = new BreakpointStore();
+        store.Toggle("main.bas", 50); // set out of order
+        store.Toggle("main.bas", 20);
+        store.Toggle("main.bas", 40);
+        store.SetEnabled("main.bas", 40, false); // disabled ones count too
+        store.Toggle("main.bas", 99);  // its line no longer exists
+        store.Toggle("other.bas", 30); // another file's
+        var documentLines = Enumerable.Range(1, 6).ToDictionary(n => (ushort)(n * 10), n => n);
+
+        Assert.Equal(expected, store.FindAdjacentDocumentLine("MAIN.bas", documentLines, current, forward));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void FindAdjacentDocumentLine_HandlesOneOrNoBreakpoints(bool forward)
+    {
+        var store = new BreakpointStore();
+        var documentLines = new Dictionary<ushort, int> { [10] = 1, [20] = 2 };
+        store.Toggle("other.bas", 10);
+        Assert.Null(store.FindAdjacentDocumentLine("main.bas", documentLines, 1, forward));
+
+        store.Toggle("main.bas", 20);
+        Assert.Equal(2, store.FindAdjacentDocumentLine("main.bas", documentLines, 2, forward));
+    }
+
     [Fact]
     public void Clear_RemovesEveryBreakpoint()
     {

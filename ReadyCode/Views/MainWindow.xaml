@@ -2111,6 +2111,12 @@
                 <MenuItem Header="_Go to Line..."
                         Command="{Binding EditGoToLineCommand}"
                         InputGestureText="{sc:Shortcut Edit.GoToLine}"/>
+                <MenuItem Header="Go to Ne_xt Breakpoint"
+                        Command="{Binding EditGoToNextBreakpointCommand}"
+                        InputGestureText="{sc:Shortcut Edit.GoToNextBreakpoint}"/>
+                <MenuItem Header="Go to Pre_vious Breakpoint"
+                        Command="{Binding EditGoToPreviousBreakpointCommand}"
+                        InputGestureText="{sc:Shortcut Edit.GoToPreviousBreakpoint}"/>
                 <Separator/>
                 <MenuItem Header="Cu_t"
                         Command="{Binding EditCutCommand}"

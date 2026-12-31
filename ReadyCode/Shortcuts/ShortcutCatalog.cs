@@ -59,6 +59,8 @@ public static class ShortcutCatalog
         Add("Edit.Undo", edit, "Undo", "Ctrl+Z");
         Add("Edit.Redo", edit, "Redo", "Ctrl+Y");
         Add("Edit.GoToLine", edit, "Go to Line...", "Ctrl+G");
+        Add("Edit.GoToNextBreakpoint", edit, "Go to Next Breakpoint", "Ctrl+F8");
+        Add("Edit.GoToPreviousBreakpoint", edit, "Go to Previous Breakpoint", "Ctrl+Shift+F8");
         Add("Edit.GoToDefinition", edit, "Go to Definition (editor menu)", "F12");
         Add("Edit.Delete", edit, "Delete", "Delete");
         Add("Edit.CommentSelection", edit, "Comment Selection", "Ctrl+K Ctrl+C");

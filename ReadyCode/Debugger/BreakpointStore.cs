@@ -118,6 +118,32 @@ public sealed class BreakpointStore
         _breakpoints.Where(b => IsSameFile(b.FilePath, filePath) && !b.IsEnabled).Select(b => b.LineNumber);
 
     /// <summary>
+    /// Finds the nearest breakpoint after or before a document line, enabled or not. After the
+    /// last breakpoint it wraps around to the first, and the other way around.
+    /// </summary>
+    /// <param name="filePath">The file to look in.</param>
+    /// <param name="basicLineToDocumentLine">Where each of the file's BASIC lines is in the document.</param>
+    /// <param name="currentDocumentLine">The document line to start from.</param>
+    /// <param name="forward">True for the next breakpoint, false for the previous one.</param>
+    /// <returns>
+    /// The breakpoint's document line, or null if the file has no breakpoints on existing lines.
+    /// </returns>
+    public int? FindAdjacentDocumentLine(
+        string filePath, IReadOnlyDictionary<ushort, int> basicLineToDocumentLine, int currentDocumentLine, bool forward)
+    {
+        var lines = _breakpoints
+            .Where(b => IsSameFile(b.FilePath, filePath) && basicLineToDocumentLine.ContainsKey(b.LineNumber))
+            .Select(b => basicLineToDocumentLine[b.LineNumber])
+            .Order()
+            .ToList();
+        if (lines.Count == 0) return null;
+
+        return forward
+            ? lines.Where(l => l > currentDocumentLine).Append(lines[0]).First()
+            : lines.Where(l => l < currentDocumentLine).Prepend(lines[^1]).Last();
+    }
+
+    /// <summary>
     /// Adds a new enabled breakpoint if none exists at the given file/line, or removes it if one
     /// already does - the gutter-click behavior (click to set, click again to remove).
     /// </summary>

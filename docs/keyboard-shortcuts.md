@@ -50,6 +50,8 @@ These are the shortcuts in the **Default** profile. You can change the shortcut 
 | Ctrl+Shift+F | Find in Files |
 | Ctrl+Shift+H | Replace in Files |
 | Ctrl+G | Go to Line... |
+| Ctrl+F8 | Go to Next Breakpoint |
+| Ctrl+Shift+F8 | Go to Previous Breakpoint |
 | F12 | Go to Definition (from a GOTO/GOSUB/THEN target) |
 
 ## Tabs

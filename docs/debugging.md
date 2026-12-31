@@ -23,6 +23,8 @@ Keyboard shortcuts act on whichever line the caret is on:
 | Ctrl+F9 / Ctrl+Alt+F9 | Enable/Disable Breakpoint (keeps it, without removing it) |
 | Ctrl+Shift+F9 / Ctrl+Alt+Shift+F9 | Delete All Breakpoints |
 
+To move between the breakpoints in the current file, press **Ctrl+F8** for the next one or **Ctrl+Shift+F8** for the previous one, or use **Edit > Go to Next Breakpoint** and **Edit > Go to Previous Breakpoint**. Disabled breakpoints are included, and the search wraps around at the end or start of the file.
+
 Breakpoints are stored per file and line, independent of which tabs currently happen to be open, so they survive closing and reopening a file.
 
 ## The Debug Panel

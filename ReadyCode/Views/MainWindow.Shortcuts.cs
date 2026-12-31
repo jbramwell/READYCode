@@ -88,6 +88,8 @@ public partial class MainWindow
             ["Edit.Undo"] = (EditUndoCommand, null),
             ["Edit.Redo"] = (EditRedoCommand, null),
             ["Edit.GoToLine"] = (EditGoToLineCommand, null),
+            ["Edit.GoToNextBreakpoint"] = (EditGoToNextBreakpointCommand, null),
+            ["Edit.GoToPreviousBreakpoint"] = (EditGoToPreviousBreakpointCommand, null),
             ["Edit.GoToDefinition"] = (GoToDefinitionCommand, null),
             ["Edit.Delete"] = (EditDeleteCommand, null),
             ["Edit.CommentSelection"] = (EditCommentCommand, null),

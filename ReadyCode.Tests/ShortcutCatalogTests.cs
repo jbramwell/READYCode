@@ -57,6 +57,13 @@ public class ShortcutCatalogTests
     }
 
     [Fact]
+    public void BreakpointNavigation_UsesCtrlF8()
+    {
+        Assert.Equal("Ctrl+F8", ShortcutMap.Default.GetDisplayText("Edit.GoToNextBreakpoint"));
+        Assert.Equal("Ctrl+Shift+F8", ShortcutMap.Default.GetDisplayText("Edit.GoToPreviousBreakpoint"));
+    }
+
+    [Fact]
     public void EveryMainMenuCommand_IsInTheCatalog()
     {
         string xaml = ReadMainWindowXaml();
