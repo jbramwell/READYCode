@@ -71,12 +71,17 @@ internal sealed class AsmIncludeFiles(AsmFileReader? readFile, AsmBinaryReader? 
     public bool TryReadBinary(string name, string? includingFile, out byte[] contents, out string? error) =>
         TryRead(name, includingFile, _binaries, path => _readBinary(path), out _, out contents, out error);
 
+    /// <summary>
+    /// Reads a ".binary" file from disk, or returns null if it doesn't exist.
+    /// </summary>
+    /// <param name="fullPath">The file's full path.</param>
+    /// <exception cref="IOException">The file can't be read, or is far too large for a C64.</exception>
+    public static byte[]? ReadBinaryFromDisk(string fullPath) =>
+        CanRead(fullPath, "the file is far larger than the C64's memory.") ? File.ReadAllBytes(fullPath) : null;
+
     #endregion
 
     #region Private Methods
-
-    private static byte[]? ReadBinaryFromDisk(string fullPath) =>
-        CanRead(fullPath, "the file is far larger than the C64's memory.") ? File.ReadAllBytes(fullPath) : null;
 
     // Whether a file exists. One that's too large is an error instead.
     private static bool CanRead(string fullPath, string tooLarge)

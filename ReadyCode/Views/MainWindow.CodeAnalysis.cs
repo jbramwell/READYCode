@@ -29,8 +29,9 @@ public partial class MainWindow
     // re-assembling the same unchanged text (previously the dominant cost behind a slow load/tab
     // switch on a several-hundred-line assembly file). Called by the debounce timer as the user
     // types, and directly by ActivateTab right after switching tabs - see the comment there for
-    // why that call site also stops the timer immediately afterward.
-    private void RunDocumentAnalysis()
+    // why that call site also stops the timer immediately afterward. A tab switch sets
+    // deferSymbolList, so the tab appears without waiting for the Symbols panel to fill.
+    private void RunDocumentAnalysis(bool deferSymbolList = false)
     {
         var document = Editor.Document;
         AssemblyResult? asmResult = document != null && ViewModel.ActiveTab?.Language == EditorLanguage.Asm
@@ -40,7 +41,7 @@ public partial class MainWindow
         RunDiagnostics(asmResult);
         RunFolding();
         RunVariableIndex();
-        RunAsmSymbolIndex(asmResult);
+        RunAsmSymbolIndex(asmResult, deferSymbolList);
         RefreshBreakpointMargin();
     }
 
@@ -395,15 +396,13 @@ public partial class MainWindow
     // underlying AssemblyResult in _lastAsmResult so the hover tooltip can show resolved
     // label/constant values without re-assembling on every mouse move. Assembly-specific - see
     // RunVariableIndex for BASIC's equivalent.
-    private void RunAsmSymbolIndex(AssemblyResult? asmResult = null)
+    private void RunAsmSymbolIndex(AssemblyResult? asmResult = null, bool deferSymbolList = false)
     {
-        var constants = ViewModel.ConstantSymbols.Symbols;
-        var labels = ViewModel.LabelSymbols.Symbols;
         var document = Editor.Document;
         if (document == null || ViewModel.ActiveTab?.IsHexMode == true || ViewModel.ActiveTab?.Language != EditorLanguage.Asm)
         {
-            constants.Clear();
-            labels.Clear();
+            ViewModel.ConstantSymbols.Symbols.Clear();
+            ViewModel.LabelSymbols.Symbols.Clear();
             _lastAsmResult = null;
             return;
         }
@@ -412,6 +411,27 @@ public partial class MainWindow
         _lastAsmResult = asmResult;
 
         UpdateAsmGutterAddresses(asmResult);
+
+        if (!deferSymbolList)
+        {
+            UpdateSymbolList(asmResult);
+            return;
+        }
+
+        // Building the panel's rows takes far longer than showing the tab, so let the tab be drawn
+        // first. Background is below Input too, so when tabs are switched quickly, only the one
+        // the user stops at has its symbols listed.
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+        {
+            if (ReferenceEquals(_lastAsmResult, asmResult)) UpdateSymbolList(asmResult);
+        });
+    }
+
+    // Makes the Symbols panel list the labels and constants in an assembled document.
+    private void UpdateSymbolList(AssemblyResult asmResult)
+    {
+        var constants = ViewModel.ConstantSymbols.Symbols;
+        var labels = ViewModel.LabelSymbols.Symbols;
 
         // Reuses the parse Assemble() already did (see RunDocumentAnalysis) instead of
         // re-parsing the same source a second time just to index it. The panel lists this file's

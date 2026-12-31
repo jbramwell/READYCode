@@ -9,6 +9,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Input;
+using ICSharpCode.AvalonEdit.Document;
 using ReadyCode.Assembler;
 using ReadyCode.C64U;
 using ReadyCode.Debugger;
@@ -34,6 +35,8 @@ using RelayCommand = ReadyCode.RelayCommand;
 public class MainViewModel : INotifyPropertyChanged
 {
     #region Private Fields
+
+    private AsmResultCache? _asmResults;
 
     private string _lineCountText = "Lines: 1";
     private string _screenPositionText = "Col: 1, Row 1";
@@ -1763,11 +1766,11 @@ public class MainViewModel : INotifyPropertyChanged
             var programs = OpenTabs
                 .Where(t => !ReferenceEquals(t, tab) && t.FilePath != null && IsAsmSource(t)
                     && t.Document.Text.Contains(".include", StringComparison.OrdinalIgnoreCase))
-                .Select(t => (t.FilePath!, AssembleSource(t.Document.Text, t.FilePath)));
+                .Select(t => (t.FilePath!, AssembleUnlessUnchanged(t)));
             if (AssemblyResult.FindViewFrom(path, programs) is { } view) return view;
         }
 
-        return AssembleSource(tab.Document.Text, tab.FilePath);
+        return AssembleUnlessUnchanged(tab);
     }
 
     /// <summary>
@@ -1776,9 +1779,17 @@ public class MainViewModel : INotifyPropertyChanged
     /// <param name="tab">The tab.</param>
     public static bool IsAsmSource(EditorTab tab) => tab.Language == EditorLanguage.Asm && !tab.IsHexMode && !tab.IsCompareMode;
 
+    private AssemblyResult AssembleUnlessUnchanged(EditorTab tab)
+    {
+        _asmResults ??= new AsmResultCache(FindOpenAsmDocument);
+        return _asmResults.Assemble(tab.Document, tab.FilePath, Settings.AsmOutputMode == "Standalone", (ushort)Settings.AsmDefaultOriginAddress);
+    }
+
+    private TextDocument? FindOpenAsmDocument(string fullPath) =>
+        OpenTabs.FirstOrDefault(t => IsAsmSource(t) && string.Equals(t.FilePath, fullPath, StringComparison.OrdinalIgnoreCase))?.Document;
+
     private string? ReadIncludedFile(string fullPath) =>
-        OpenTabs.FirstOrDefault(t => IsAsmSource(t) && string.Equals(t.FilePath, fullPath, StringComparison.OrdinalIgnoreCase))?.Document.Text
-        ?? AsmIncludeFiles.ReadFromDisk(fullPath);
+        FindOpenAsmDocument(fullPath)?.Text ?? AsmIncludeFiles.ReadFromDisk(fullPath);
 
     // Builds the .prg bytes to send to VICE or the C64U: assembles machine code for an Asm tab, or
     // tokenizes BASIC otherwise. On assembly failure, shows every error in a dialog and returns

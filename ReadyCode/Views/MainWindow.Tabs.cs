@@ -131,7 +131,7 @@ public partial class MainWindow
             // instead of waiting ~300ms for it (so squiggles/symbols/gutter addresses are correct
             // immediately), then cancel that now-redundant pending tick so the exact same work
             // doesn't just repeat itself a moment later.
-            RunDocumentAnalysis();
+            RunDocumentAnalysis(deferSymbolList: true);
             _diagnosticsTimer.Stop();
         }
         else

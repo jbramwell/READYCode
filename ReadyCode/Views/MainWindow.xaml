@@ -6655,6 +6655,7 @@
                                       ItemsSource="{Binding ViewModel.SymbolGroups}"
                                       MouseDoubleClick="SymbolsTree_MouseDoubleClick"
                                       VirtualizingPanel.IsVirtualizing="True"
+                                      VirtualizingPanel.CacheLength="0"
                                       VirtualizingPanel.VirtualizationMode="Recycling">
                                 <TreeView.Resources>
                                     <HierarchicalDataTemplate DataType="{x:Type models:AsmSymbolGroupInfo}"
