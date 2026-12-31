@@ -282,28 +282,86 @@ public partial class MainWindow
         return true;
     }
 
+    // One go at adding files to a disk image, and how it's going.
+    private sealed class DiskImageBatch(string imageName, int total)
+    {
+        public string ImageName => imageName;
+        public int Total => total;
+        public int Added { get; set; }
+        public int Skipped { get; set; }
+        public bool WasCancelled { get; set; }
+
+        // The answer to give for every file that already exists, once the user has chosen one.
+        public ConflictChoice? ChoiceForAll { get; set; }
+    }
+
+    // Works out a disk image's new bytes with a file added, and the file as stored. If the image
+    // already has a file of that name, asks first. Returns null if the user skips it or cancels.
+    private (byte[] Image, D64Entry Entry)? AddToDiskImage(byte[] image, string imagePath, DiskImageEntry file, DiskImageBatch batch)
+    {
+        var disk = DiskImage.ForKind(FileClassifier.Classify(imagePath, isFolder: false));
+        if (disk.FindEntry(image, file.Name) is { } existing)
+        {
+            switch (batch.ChoiceForAll ?? AskAboutDiskImageConflict(existing, imagePath, file, batch))
+            {
+                case ConflictChoice.Skip: batch.Skipped++; return null;
+                case ConflictChoice.Cancel: batch.WasCancelled = true; return null;
+            }
+            image = disk.DeleteEntry(image, existing.Name);
+        }
+
+        var kind = FileClassifier.Classify(file.Name + ".prg", isFolder: false, () => file.Data);
+        image = disk.AddEntry(image, file.Name, kind, file.Data, file.IsSequential);
+        return (image, disk.FindEntry(image, file.Name)!);
+    }
+
+    private ConflictChoice AskAboutDiskImageConflict(D64Entry existing, string imagePath, DiskImageEntry file, DiskImageBatch batch)
+    {
+        var conflict = new CopyConflict(new CopyEntry("", file.Name, IsFolder: false, file.Data.Length),
+            new CopyEntry(imagePath, existing.Name, IsFolder: false, existing.Content.Length));
+        var question = new CopyConflictWindow(conflict, isOnlyFile: batch.Total == 1,
+            hasUnsavedEdits: FindDiskImageTab(imagePath, existing.Name)?.IsModified == true) { Owner = this };
+        question.ShowDialog();
+        if (question.Answer.ApplyToAll) batch.ChoiceForAll = question.Answer.Choice;
+        return question.Answer.Choice;
+    }
+
+    private EditorTab? FindDiskImageTab(string imagePath, string entryName)
+        => ViewModel.OpenTabs.FirstOrDefault(t => t.VirtualSourceId == $"{imagePath}!{entryName}");
+
+    // Shows a replaced file's new contents if it's open, unless that would lose edits.
+    private void ReloadDiskImageTab(string imagePath, D64Entry entry)
+    {
+        if (FindDiskImageTab(imagePath, entry.Name) is not { IsModified: false } tab) return;
+        FillTab(tab, entry.Kind, entry.Content, asHex: tab.IsHexMode || entry.Kind == C64UFileKind.Ml);
+        if (tab == ViewModel.ActiveTab) ActivateTab(tab);
+        tab.IsModified = false;
+    }
+
     private void AddFilesToLocalDiskImage(IReadOnlyList<string> paths, FileTreeItem diskImage)
     {
-        int added = 0;
+        var batch = new DiskImageBatch(diskImage.Name, paths.Count);
         foreach (string path in paths)
         {
             if (RejectForDiskImage(Path.GetFileName(path), Directory.Exists(path))) continue;
-            if (TryReadForDiskImage(path) is { } source && AddFileToLocalDiskImage(source, diskImage)) added++;
+            if (TryReadForDiskImage(path) is { } source) AddFileToLocalDiskImage(source, diskImage, batch);
+            if (batch.WasCancelled) break;
         }
-        ReportAddedToDiskImage(added, paths.Count, diskImage.Name);
+        ReportAddedToDiskImage(batch);
     }
 
     private async Task AddFilesToC64UDiskImageAsync(IReadOnlyList<string> paths, C64UFileItem diskImage)
     {
-        int added = 0;
+        var batch = new DiskImageBatch(diskImage.Name, paths.Count);
         foreach (string path in paths)
         {
             string name = Path.GetFileName(path);
             if (RejectForDiskImage(name, Directory.Exists(path))) continue;
             ViewModel.SetStatus($"Adding \"{name}\" to \"{diskImage.Name}\"...");
-            if (TryReadForDiskImage(path) is { } source && await AddFileToC64UDiskImageAsync(source, diskImage)) added++;
+            if (TryReadForDiskImage(path) is { } source) await AddFileToC64UDiskImageAsync(source, diskImage, batch);
+            if (batch.WasCancelled) break;
         }
-        ReportAddedToDiskImage(added, paths.Count, diskImage.Name);
+        ReportAddedToDiskImage(batch);
     }
 
     // Adds a file that's on the C64 Ultimate, or inside another disk image, to a disk image there.
@@ -311,16 +369,18 @@ public partial class MainWindow
     {
         if (RejectForDiskImage(file.Name, file.IsFolder)) return;
         ViewModel.SetStatus($"Adding \"{file.Name}\" to \"{diskImage.Name}\"...");
-        bool added = await TryDownloadForDiskImageAsync(file) is { } source && await AddFileToC64UDiskImageAsync(source, diskImage);
-        ReportAddedToDiskImage(added ? 1 : 0, 1, diskImage.Name);
+        var batch = new DiskImageBatch(diskImage.Name, 1);
+        if (await TryDownloadForDiskImageAsync(file) is { } source) await AddFileToC64UDiskImageAsync(source, diskImage, batch);
+        ReportAddedToDiskImage(batch);
     }
 
     // The same, for a disk image on this PC.
     private async Task AddVirtualToLocalDiskImageAsync(CopyEntry file, FileTreeItem diskImage)
     {
         if (RejectForDiskImage(file.Name, file.IsFolder)) return;
-        bool added = await TryDownloadForDiskImageAsync(file) is { } source && AddFileToLocalDiskImage(source, diskImage);
-        ReportAddedToDiskImage(added ? 1 : 0, 1, diskImage.Name);
+        var batch = new DiskImageBatch(diskImage.Name, 1);
+        if (await TryDownloadForDiskImageAsync(file) is { } source) AddFileToLocalDiskImage(source, diskImage, batch);
+        ReportAddedToDiskImage(batch);
     }
 
     private static DiskImageSource? TryReadForDiskImage(string path)
@@ -337,9 +397,13 @@ public partial class MainWindow
         catch (Exception ex) { ShowDiskImageError(ex); return null; }
     }
 
-    private void ReportAddedToDiskImage(int added, int total, string diskImageName)
-        => ViewModel.SetStatus(added == 0 ? $"Nothing was added to \"{diskImageName}\"." : $"{CountFiles(added)} added to \"{diskImageName}\".",
-            added == total ? StatusType.Info : StatusType.Warning);
+    private void ReportAddedToDiskImage(DiskImageBatch batch)
+    {
+        string text = batch.Added == 0 ? $"Nothing was added to \"{batch.ImageName}\"" : $"{CountFiles(batch.Added)} added to \"{batch.ImageName}\"";
+        if (batch.Skipped > 0) text += $", {batch.Skipped:N0} skipped";
+        if (batch.WasCancelled) text = $"Cancelled. {text}";
+        ViewModel.SetStatus(text + ".", batch.Added + batch.Skipped == batch.Total ? StatusType.Info : StatusType.Warning);
+    }
 
     // A copied disk image pasted onto a disk image, usually itself, goes next to it.
     private bool ClipboardHoldsOnlyDiskImages()

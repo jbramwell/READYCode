@@ -23,11 +23,15 @@ public partial class CopyConflictWindow : Window
     /// Initializes a new instance of the <see cref="CopyConflictWindow"/> class.
     /// </summary>
     /// <param name="conflict">The two files with the same name.</param>
-    public CopyConflictWindow(CopyConflict conflict)
+    /// <param name="isOnlyFile">Whether this is the only file being copied, so there can't be more questions.</param>
+    /// <param name="hasUnsavedEdits">Whether the existing file is open in a tab with unsaved edits.</param>
+    public CopyConflictWindow(CopyConflict conflict, bool isOnlyFile = false, bool hasUnsavedEdits = false)
     {
         InitializeComponent();
         PromptText.Text = $"The destination already has a file named \"{conflict.Existing.Name}\".";
         SizesText.Text = $"Existing file: {conflict.Existing.Size:N0} bytes\nFile being copied: {conflict.Source.Size:N0} bytes";
+        if (hasUnsavedEdits) SizesText.Text += "\n\nThe existing file is open with unsaved edits. They'll stay in its tab.";
+        if (isOnlyFile) AllCheckBox.Visibility = Visibility.Collapsed;
         Loaded += (_, _) => SkipButton.Focus();
     }
 

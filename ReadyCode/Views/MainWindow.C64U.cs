@@ -11,7 +11,6 @@ using Microsoft.Win32;
 using ReadyCode.C64U;
 using ReadyCode.IO;
 using ReadyCode.Models;
-using ReadyCode.Tokenizer;
 using ReadyCode.ViewModels;
 
 namespace ReadyCode.Views;
@@ -201,27 +200,29 @@ public partial class MainWindow
         if (PickAndAssembleForDiskImage() is not { } program) return;
 
         ViewModel.SetStatus($"Adding \"{program.DiskFile!.Name}\" to \"{item.Name}\"...");
-        ReportAddedToDiskImage(await AddFileToC64UDiskImageAsync(program, item) ? 1 : 0, 1, item.Name);
+        var batch = new DiskImageBatch(item.Name, 1);
+        await AddFileToC64UDiskImageAsync(program, item, batch);
+        ReportAddedToDiskImage(batch);
     }
 
     // Adds a file to a disk image on the C64 Ultimate, by downloading the image, changing it and
-    // uploading it again. Returns whether it was added.
-    private async Task<bool> AddFileToC64UDiskImageAsync(DiskImageSource source, C64UFileItem diskImageItem)
+    // uploading it again. Records the outcome in the batch.
+    private async Task AddFileToC64UDiskImageAsync(DiskImageSource source, C64UFileItem diskImageItem, DiskImageBatch batch)
     {
-        if (!TryGetC64U(out var client)) return false;
+        if (!TryGetC64U(out var client)) return;
         try
         {
-            var entry = BuildDiskImageEntry(source);
-            byte[] updated = entry.AddTo(await client.DownloadBytesAsync(diskImageItem.FullPath), diskImageItem.FullPath);
-            await client.UploadBytesAsync(diskImageItem.FullPath, updated);
+            string path = diskImageItem.FullPath;
+            if (AddToDiskImage(await client.DownloadBytesAsync(path), path, BuildDiskImageEntry(source), batch) is not { } updated) return;
+            await client.UploadBytesAsync(path, updated.Image);
 
-            await RefreshC64UNode(diskImageItem.FullPath);
-            return true;
+            batch.Added++;
+            await RefreshC64UNode(path);
+            ReloadDiskImageTab(path, updated.Entry);
         }
         catch (Exception ex)
         {
             ShowDiskImageError(ex);
-            return false;
         }
     }
 
@@ -321,21 +322,7 @@ public partial class MainWindow
             var bytes = item.Content ?? await ViewModel.C64UFtp!.DownloadBytesAsync(item.FullPath);
 
             var tab = existingTab ?? new EditorTab { DisplayName = item.Name, VirtualSourceId = sourceId };
-            tab.Kind = item.Kind;
-            tab.Language = item.Kind == C64UFileKind.Asm ? EditorLanguage.Asm : EditorLanguage.Basic;
-
-            if (wantsHexMode)
-            {
-                tab.RawBytes = bytes;
-                tab.Document.Text = string.Empty;
-            }
-            else
-            {
-                tab.RawBytes = null;
-                tab.Document.Text = item.Kind == C64UFileKind.Prg
-                    ? PadLineNumbers(new PrgConverter().ConvertFromPrg(bytes))
-                    : DecodeSourceText(bytes);
-            }
+            FillTab(tab, item.Kind, bytes, wantsHexMode);
 
             if (existingTab == null)
                 ViewModel.OpenTabs.Add(tab);

@@ -822,7 +822,9 @@ public partial class MainWindow
     private void LocalDiskImageContextAssembleAndAdd_Click(object sender, RoutedEventArgs e)
     {
         if (GetContextItem(sender) is not { } item || PickAndAssembleForDiskImage() is not { } program) return;
-        ReportAddedToDiskImage(AddFileToLocalDiskImage(program, item) ? 1 : 0, 1, item.Name);
+        var batch = new DiskImageBatch(item.Name, 1);
+        AddFileToLocalDiskImage(program, item, batch);
+        ReportAddedToDiskImage(batch);
     }
 
     // A file on its way into a disk image, from this PC or the C64 Ultimate. DiskFile is set if it's
@@ -833,33 +835,24 @@ public partial class MainWindow
     }
 
     // A file ready to store in a disk image.
-    private sealed record DiskImageEntry(string Name, byte[] Data, bool IsSequential = false)
-    {
-        // Adds this to the image's bytes, and returns the new ones.
-        public byte[] AddTo(byte[] diskBytes, string diskImagePath)
-        {
-            var entryKind = FileClassifier.Classify(Name + ".prg", isFolder: false, () => Data);
-            var diskKind = FileClassifier.Classify(diskImagePath, isFolder: false);
-            return DiskImage.ForKind(diskKind).AddEntry(diskBytes, Name, entryKind, Data, IsSequential);
-        }
-    }
+    private sealed record DiskImageEntry(string Name, byte[] Data, bool IsSequential = false);
 
-    // Adds a file to a disk image on this PC. Returns whether it was added.
-    private bool AddFileToLocalDiskImage(DiskImageSource source, FileTreeItem diskImageItem)
+    // Adds a file to a disk image on this PC, and records the outcome in the batch.
+    private void AddFileToLocalDiskImage(DiskImageSource source, FileTreeItem diskImageItem, DiskImageBatch batch)
     {
         try
         {
-            var entry = BuildDiskImageEntry(source);
-            byte[] updated = entry.AddTo(File.ReadAllBytes(diskImageItem.FullPath), diskImageItem.FullPath);
-            AtomicFile.WriteAllBytes(diskImageItem.FullPath, updated);
+            string path = diskImageItem.FullPath;
+            if (AddToDiskImage(File.ReadAllBytes(path), path, BuildDiskImageEntry(source), batch) is not { } updated) return;
+            AtomicFile.WriteAllBytes(path, updated.Image);
 
-            RefreshDiskImageNode(diskImageItem.FullPath);
-            return true;
+            batch.Added++;
+            RefreshDiskImageNode(path);
+            ReloadDiskImageTab(path, updated.Entry);
         }
         catch (Exception ex)
         {
             ShowDiskImageError(ex);
-            return false;
         }
     }
 

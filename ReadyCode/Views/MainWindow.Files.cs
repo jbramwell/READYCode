@@ -218,21 +218,7 @@ public partial class MainWindow
         try
         {
             var tab = existingTab ?? new EditorTab { DisplayName = item.Name, VirtualSourceId = sourceId };
-            tab.Kind = item.Kind;
-            tab.Language = item.Kind == C64UFileKind.Asm ? EditorLanguage.Asm : EditorLanguage.Basic;
-
-            if (wantsHexMode)
-            {
-                tab.RawBytes = item.Content;
-                tab.Document.Text = string.Empty;
-            }
-            else
-            {
-                tab.RawBytes = null;
-                tab.Document.Text = item.Kind == C64UFileKind.Prg
-                    ? PadLineNumbers(new PrgConverter().ConvertFromPrg(item.Content))
-                    : DecodeSourceText(item.Content);
-            }
+            FillTab(tab, item.Kind, item.Content, wantsHexMode);
 
             if (existingTab == null)
                 ViewModel.OpenTabs.Add(tab);
@@ -246,6 +232,17 @@ public partial class MainWindow
         }
 
         return Task.CompletedTask;
+    }
+
+    // Loads a file's bytes into a tab, as text or for the hex editor.
+    private void FillTab(EditorTab tab, C64UFileKind kind, byte[] bytes, bool asHex)
+    {
+        tab.Kind = kind;
+        tab.Language = kind == C64UFileKind.Asm ? EditorLanguage.Asm : EditorLanguage.Basic;
+        tab.RawBytes = asHex ? bytes : null;
+        tab.Document.Text = asHex ? string.Empty
+            : kind == C64UFileKind.Prg ? PadLineNumbers(new PrgConverter().ConvertFromPrg(bytes))
+            : DecodeSourceText(bytes);
     }
 
     private void FileSave_Click(object sender, RoutedEventArgs e)

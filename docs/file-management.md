@@ -88,7 +88,8 @@ progress is removed. If it was replacing a file on the C64 Ultimate, the old ver
 
 If a file already exists, READYCode asks whether to **Replace** or **Skip** it, and can do the same for
 the rest. Folders with the same name are merged. If something can't be copied, the rest carry on, and
-you see a list of what failed at the end.
+you see a list of what failed at the end. Adding files to a disk image asks the same question. Names there
+stop at 16 characters, so two long names can clash.
 
 Windows runs the copy itself when you take files from the Folder Explorer to Windows File Explorer, so
 its own progress window appears instead. It also asks its own question about existing files.

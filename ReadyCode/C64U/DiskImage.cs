@@ -190,6 +190,19 @@ public class DiskImage
     }
 
     /// <summary>
+    /// Finds the entry a file called <paramref name="name"/> would clash with. Disk names are capitals
+    /// and stop at 16 characters, so different names can end up the same.
+    /// </summary>
+    /// <param name="diskImage">The raw bytes of the disk image file.</param>
+    /// <param name="name">The name to look for.</param>
+    /// <returns>The first match, or null if there is none.</returns>
+    public D64Entry? FindEntry(byte[] diskImage, string name)
+    {
+        string storedName = DecodeName(EncodeName(name, 16));
+        return ReadDirectory(diskImage).FirstOrDefault(e => e.Name == storedName);
+    }
+
+    /// <summary>
     /// Removes an entry from the disk: scratches its directory entry and frees its sector chain
     /// in the BAM.
     /// </summary>

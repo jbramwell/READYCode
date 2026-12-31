@@ -372,4 +372,17 @@ public class DiskImageTests
     }
 
     #endregion
+
+    [Theory]
+    [InlineData("hello", "HELLO")]
+    [InlineData("a very long file name", "A VERY LONG FILE")]
+    [InlineData("HELL", null)]
+    public void FindEntry_MatchesNamesAsTheDiskStoresThem(string name, string? expected)
+    {
+        var disk = DiskImage.ForKind(C64UFileKind.D64);
+        var image = disk.AddEntry(disk.CreateBlankImage("DISK"), "HELLO", C64UFileKind.Prg, [1, 2]);
+        image = disk.AddEntry(image, "A VERY LONG FILE NAMED B", C64UFileKind.Prg, [3]);
+
+        Assert.Equal(expected, disk.FindEntry(image, name)?.Name);
+    }
 }
