@@ -27,14 +27,21 @@ public sealed class ErrorListRow
     public string Message { get; init; } = "";
 
     /// <summary>
-    /// Gets the owning tab's display file name, for the File column.
+    /// Gets the name of the file the diagnostic is in, for the File column: the owning tab's, or
+    /// that of a file it includes.
     /// </summary>
     public string FileName { get; init; } = "";
 
     /// <summary>
-    /// Gets the owning tab's full file path, or null for a tab with no backing file.
+    /// Gets the full path of the file the diagnostic is in, or null for a tab with no backing file.
     /// </summary>
     public string? FilePath { get; init; }
+
+    /// <summary>
+    /// Gets the full path of the included file the diagnostic is in, or null if it's in the
+    /// owning tab's own file. <see cref="Line"/> is then a line of the included file.
+    /// </summary>
+    public string? IncludedFile { get; init; }
 
     /// <summary>
     /// Gets the 1-based document line number the diagnostic falls on, for the Line column.

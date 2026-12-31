@@ -10,7 +10,6 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
 using Microsoft.Win32;
-using ReadyCode.Assembler;
 using ReadyCode.C64U;
 using ReadyCode.Diff;
 using ReadyCode.IO;
@@ -798,7 +797,7 @@ public partial class MainWindow
     private void AddFileToLocalDiskImage(string sourcePath, FileTreeItem diskImageItem)
     {
         var sourceKind = FileClassifier.Classify(sourcePath, isFolder: false);
-        if (!TryBuildDiskEntryPrgDataFromBytes(File.ReadAllBytes(sourcePath), sourceKind, out byte[]? prgData))
+        if (!TryBuildDiskEntryPrgDataFromBytes(File.ReadAllBytes(sourcePath), sourceKind, out byte[]? prgData, sourcePath))
             return;
 
         try
@@ -827,7 +826,7 @@ public partial class MainWindow
     private bool TryBuildDiskEntryPrgData(string sourcePath, out byte[]? prgData)
     {
         var kind = FileClassifier.Classify(sourcePath, isFolder: false);
-        return TryBuildDiskEntryPrgDataFromBytes(File.ReadAllBytes(sourcePath), kind, out prgData);
+        return TryBuildDiskEntryPrgDataFromBytes(File.ReadAllBytes(sourcePath), kind, out prgData, sourcePath);
     }
 
     // Builds ready-to-add-to-disk .prg bytes from raw source bytes: assembles .asm/.s source
@@ -835,17 +834,16 @@ public partial class MainWindow
     // text sitting on a disk), tokenizes .bas source, or passes an already-tokenized .prg/.ml
     // file through unchanged. On an assembly failure, shows the same "Assembly Errors" dialog the
     // Load/Run commands do and returns false so the caller aborts without touching the disk image.
-    private bool TryBuildDiskEntryPrgDataFromBytes(byte[] sourceBytes, C64UFileKind sourceKind, out byte[]? prgData)
+    // sourcePath is as for LoadOrRunFileAsync.
+    private bool TryBuildDiskEntryPrgDataFromBytes(byte[] sourceBytes, C64UFileKind sourceKind, out byte[]? prgData, string? sourcePath = null)
     {
         if (sourceKind == C64UFileKind.Asm)
         {
-            var result = new Asm6502Assembler().Assemble(
-                DecodeSourceText(sourceBytes), ViewModel.Settings.AsmOutputMode == "Standalone",
-                (ushort)ViewModel.Settings.AsmDefaultOriginAddress);
+            var result = ViewModel.AssembleSource(DecodeSourceText(sourceBytes), sourcePath);
             if (!result.Success)
             {
                 MessageBox.Show(
-                    string.Join(Environment.NewLine, result.Errors.Select(err => $"Line {err.LineNumber}: {err.Message}")),
+                    string.Join(Environment.NewLine, result.Errors.Select(err => err.Describe())),
                     "Assembly Errors", MessageBoxButton.OK, MessageBoxImage.Error);
                 prgData = null;
                 return false;

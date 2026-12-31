@@ -27,7 +27,14 @@ public enum DiagnosticSeverity
 /// <param name="Length">The number of characters the problem spans.</param>
 /// <param name="Message">A human-readable description of the problem.</param>
 /// <param name="Severity">Whether it's an error or a warning.</param>
-public readonly record struct EditorDiagnostic(int Offset, int Length, string Message, DiagnosticSeverity Severity = DiagnosticSeverity.Error);
+/// <param name="SourceFile">
+/// The full path of the included file the problem is really in, or null for the document itself.
+/// The span is then that of the line that includes the file.
+/// </param>
+/// <param name="SourceLine">The 1-based line in <paramref name="SourceFile"/>; 0 without one.</param>
+public readonly record struct EditorDiagnostic(
+    int Offset, int Length, string Message, DiagnosticSeverity Severity = DiagnosticSeverity.Error,
+    string? SourceFile = null, int SourceLine = 0);
 
 /// <summary>
 /// Analyzes C64 BASIC source for common mistakes: undefined GOTO/GOSUB/THEN targets, unmatched

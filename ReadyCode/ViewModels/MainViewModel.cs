@@ -1740,6 +1740,20 @@ public class MainViewModel : INotifyPropertyChanged
     private bool NeedsSysCommand(AssemblyResult? asmResult) =>
         asmResult != null && (asmResult.HasExplicitOrigin || Settings.AsmOutputMode == "Standalone");
 
+    /// <summary>
+    /// Assembles source code using the output settings, along with any files it includes. A file
+    /// that's open in a tab is included as it is there, even if it hasn't been saved.
+    /// </summary>
+    /// <param name="source">The assembly source text.</param>
+    /// <param name="sourcePath">The source's full path, or null if it isn't a file on this computer.</param>
+    public AssemblyResult AssembleSource(string source, string? sourcePath) => new Asm6502Assembler().Assemble(
+        source, Settings.AsmOutputMode == "Standalone", (ushort)Settings.AsmDefaultOriginAddress, sourcePath, ReadIncludedFile);
+
+    private string? ReadIncludedFile(string fullPath) =>
+        OpenTabs.FirstOrDefault(t => t.Language == EditorLanguage.Asm && !t.IsHexMode && !t.IsCompareMode
+            && string.Equals(t.FilePath, fullPath, StringComparison.OrdinalIgnoreCase))?.Document.Text
+        ?? AsmIncludeFiles.ReadFromDisk(fullPath);
+
     // Builds the .prg bytes to send to VICE or the C64U: assembles machine code for an Asm tab, or
     // tokenizes BASIC otherwise. On assembly failure, shows every error in a dialog and returns
     // false without ever constructing a client, keeping "assembly failed" distinct from "transfer
@@ -1759,12 +1773,11 @@ public class MainViewModel : INotifyPropertyChanged
 
         if (ActiveTab!.Language == EditorLanguage.Asm)
         {
-            asmResult = new Asm6502Assembler().Assemble(
-                text, Settings.AsmOutputMode == "Standalone", (ushort)Settings.AsmDefaultOriginAddress);
+            asmResult = AssembleSource(text, ActiveTab.FilePath);
             if (!asmResult.Success)
             {
                 MessageBox.Show(
-                    string.Join(Environment.NewLine, asmResult.Errors.Select(e => $"Line {e.LineNumber}: {e.Message}")),
+                    string.Join(Environment.NewLine, asmResult.Errors.Select(e => e.Describe())),
                     "Assembly Errors", MessageBoxButton.OK, MessageBoxImage.Error);
                 SetStatus($"Assembly failed with {asmResult.Errors.Count} error(s).", StatusType.Error);
                 prgData = null;

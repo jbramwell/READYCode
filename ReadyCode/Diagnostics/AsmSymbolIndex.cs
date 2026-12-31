@@ -26,7 +26,8 @@ public enum AsmSymbolKind
 /// <param name="Name">The symbol's name.</param>
 /// <param name="LineNumber">The 1-based source line the occurrence is on.</param>
 /// <param name="Kind">What role the symbol plays at this occurrence.</param>
-public readonly record struct AsmSymbolOccurrence(string Name, int LineNumber, AsmSymbolKind Kind);
+/// <param name="SourceFile">The full path of the included file it is in, or null for the main file.</param>
+public readonly record struct AsmSymbolOccurrence(string Name, int LineNumber, AsmSymbolKind Kind, string? SourceFile = null);
 
 /// <summary>
 /// Scans 6502 assembly source for every label/constant definition and reference, by line. Reuses
@@ -60,34 +61,34 @@ public static class AsmSymbolIndex
             // A ".weak" default that a normal definition replaces isn't where the symbol's value
             // comes from, so it's listed as another occurrence rather than a second definition.
             if (line.Label != null)
-                occurrences.Add(new AsmSymbolOccurrence(line.Label, line.LineNumber, line.IsOverridden ? AsmSymbolKind.Reference : AsmSymbolKind.LabelDefinition));
+                occurrences.Add(new AsmSymbolOccurrence(line.Label, line.LineNumber, line.IsOverridden ? AsmSymbolKind.Reference : AsmSymbolKind.LabelDefinition, line.SourceFile));
 
             if (line.ConstantName != null)
-                occurrences.Add(new AsmSymbolOccurrence(line.ConstantName, line.LineNumber, line.IsOverridden ? AsmSymbolKind.Reference : AsmSymbolKind.ConstantDefinition));
+                occurrences.Add(new AsmSymbolOccurrence(line.ConstantName, line.LineNumber, line.IsOverridden ? AsmSymbolKind.Reference : AsmSymbolKind.ConstantDefinition, line.SourceFile));
 
             // "*" (the current-address pseudo-symbol - see AsmLineParser.TryParseValue) isn't a
             // real symbol, so it's excluded here in every position it can appear: an operand/
             // ".word" entry's SymbolName, and a constant's OffsetSymbolName (e.g. the "start" in
             // "size = * - start", where "start" - unlike "*" - is a real reference worth indexing).
             if (line.SymbolName != null && line.SymbolName != "*")
-                occurrences.Add(new AsmSymbolOccurrence(line.SymbolName, line.LineNumber, AsmSymbolKind.Reference));
+                occurrences.Add(new AsmSymbolOccurrence(line.SymbolName, line.LineNumber, AsmSymbolKind.Reference, line.SourceFile));
 
             if (line.OffsetSymbolName != null && line.OffsetSymbolName != "*")
-                occurrences.Add(new AsmSymbolOccurrence(line.OffsetSymbolName, line.LineNumber, AsmSymbolKind.Reference));
+                occurrences.Add(new AsmSymbolOccurrence(line.OffsetSymbolName, line.LineNumber, AsmSymbolKind.Reference, line.SourceFile));
 
             if (line.WordData != null)
                 foreach (var entry in line.WordData)
                     if (entry.SymbolName != null && entry.SymbolName != "*")
-                        occurrences.Add(new AsmSymbolOccurrence(entry.SymbolName, line.LineNumber, AsmSymbolKind.Reference));
+                        occurrences.Add(new AsmSymbolOccurrence(entry.SymbolName, line.LineNumber, AsmSymbolKind.Reference, line.SourceFile));
 
             if (line.ByteSymbols != null)
                 foreach (var entry in line.ByteSymbols)
                     if (entry.SymbolName != "*")
-                        occurrences.Add(new AsmSymbolOccurrence(entry.SymbolName, line.LineNumber, AsmSymbolKind.Reference));
+                        occurrences.Add(new AsmSymbolOccurrence(entry.SymbolName, line.LineNumber, AsmSymbolKind.Reference, line.SourceFile));
 
             foreach (string name in Asm6502Assembler.ExpressionSymbols(line))
                 if (name != "*")
-                    occurrences.Add(new AsmSymbolOccurrence(name, line.LineNumber, AsmSymbolKind.Reference));
+                    occurrences.Add(new AsmSymbolOccurrence(name, line.LineNumber, AsmSymbolKind.Reference, line.SourceFile));
         }
 
         // Anonymous "+" and "-" labels have no name to list.

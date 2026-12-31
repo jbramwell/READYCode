@@ -26,7 +26,17 @@ public partial class MainWindow
     private void InitializeExternalChangeDetection()
     {
         // Switching back from another program is when an outside edit is most likely.
-        Activated += (_, _) => CheckOpenTabsForExternalChanges();
+        Activated += (_, _) =>
+        {
+            CheckOpenTabsForExternalChanges();
+
+            // An included file may have changed too, and doesn't need to be open.
+            if (_lastAsmResult?.ParsedLines.Any(l => l.IncludeName != null) == true)
+            {
+                _diagnosticsTimer.Stop();
+                _diagnosticsTimer.Start();
+            }
+        };
     }
 
     // Records the file's current state for every tab showing it. Called whenever READYCode has

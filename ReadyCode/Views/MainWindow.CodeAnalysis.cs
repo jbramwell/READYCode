@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using System.Collections.ObjectModel;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
@@ -33,8 +34,7 @@ public partial class MainWindow
     {
         var document = Editor.Document;
         AssemblyResult? asmResult = document != null && ViewModel.ActiveTab?.Language == EditorLanguage.Asm
-            ? new Asm6502Assembler().Assemble(
-                document.Text, ViewModel.Settings.AsmOutputMode == "Standalone", (ushort)ViewModel.Settings.AsmDefaultOriginAddress)
+            ? ViewModel.AssembleSource(document.Text, ViewModel.ActiveTab.FilePath)
             : null;
 
         RunDiagnostics(asmResult);
@@ -52,6 +52,16 @@ public partial class MainWindow
     private void ErrorsGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
         if (ErrorsGrid.SelectedItem is not ErrorListRow row) return;
+
+        // A problem in an included file is fixed there, not on the line that includes it.
+        if (row.IncludedFile != null)
+        {
+            OpenFileByPath(row.IncludedFile);
+            if (string.Equals(ViewModel.ActiveTab?.FilePath, row.IncludedFile, StringComparison.OrdinalIgnoreCase)
+                && ViewModel.ActiveTab?.IsHexMode == false && row.Line <= Editor.Document.LineCount)
+                MoveCaretToDocumentLine(row.Line);
+            return;
+        }
 
         if (!ReferenceEquals(ViewModel.ActiveTab, row.Tab))
             ActivateTab(row.Tab);
@@ -81,7 +91,8 @@ public partial class MainWindow
         _currentDiagnostics = Editor.Document != null && ViewModel.Settings.EnableLinting && !Editor.IsReadOnly
             ? language switch
             {
-                EditorLanguage.Asm   => AsmDiagnostics.Analyze(Editor.Document.Text, asmResult),
+                EditorLanguage.Asm   => AsmDiagnostics.Analyze(
+                    Editor.Document.Text, asmResult ?? ViewModel.AssembleSource(Editor.Document.Text, ViewModel.ActiveTab!.FilePath)),
                 EditorLanguage.Basic => BasicDiagnostics.Analyze(Editor.Document.Text),
                 _                    => Array.Empty<EditorDiagnostic>(),
             }
@@ -125,9 +136,10 @@ public partial class MainWindow
                     ViewModel.ErrorListRows.Add(new ErrorListRow
                     {
                         Message = diag.Message,
-                        FileName = tab.FileName,
-                        FilePath = tab.FilePath,
-                        Line = documentLine.LineNumber,
+                        FileName = diag.SourceFile != null ? Path.GetFileName(diag.SourceFile) : tab.FileName,
+                        FilePath = diag.SourceFile ?? tab.FilePath,
+                        IncludedFile = diag.SourceFile,
+                        Line = diag.SourceFile != null ? diag.SourceLine : documentLine.LineNumber,
                         BasicLineNumber = basicLineNumber,
                         Tab = tab,
                         Offset = diag.Offset,
@@ -387,15 +399,16 @@ public partial class MainWindow
             return;
         }
 
-        asmResult ??= new Asm6502Assembler().Assemble(
-            document.Text, ViewModel.Settings.AsmOutputMode == "Standalone", (ushort)ViewModel.Settings.AsmDefaultOriginAddress);
+        asmResult ??= ViewModel.AssembleSource(document.Text, ViewModel.ActiveTab.FilePath);
         _lastAsmResult = asmResult;
 
         UpdateAsmGutterAddresses(asmResult);
 
         // Reuses the parse Assemble() already did (see RunDocumentAnalysis) instead of
-        // re-parsing the same source a second time just to index it.
+        // re-parsing the same source a second time just to index it. The panel lists this file's
+        // own lines, not those of files it includes.
         var byName = AsmSymbolIndex.Analyze(asmResult.ParsedLines)
+            .Where(o => o.SourceFile == null)
             .GroupBy(o => o.Name, StringComparer.Ordinal);
 
         var seenNames = new HashSet<string>(StringComparer.Ordinal);
@@ -404,7 +417,8 @@ public partial class MainWindow
         {
             seenNames.Add(group.Key);
 
-            bool isConstant = group.Any(o => o.Kind == AsmSymbolKind.ConstantDefinition);
+            // A constant from an included file has no definition here, but does have a value.
+            bool isConstant = group.Any(o => o.Kind == AsmSymbolKind.ConstantDefinition) || asmResult.Constants.ContainsKey(group.Key);
             var targetGroup = isConstant ? constants : labels;
             var otherGroup = isConstant ? labels : constants;
 
@@ -458,7 +472,7 @@ public partial class MainWindow
         if (asmResult.Success && asmResult.HasExplicitOrigin)
         {
             lineAddresses = new Dictionary<int, ushort>();
-            foreach (var entry in asmResult.ListingEntries)
+            foreach (var entry in asmResult.ListingEntries.Where(e => e.SourceFile == null))
                 lineAddresses[entry.LineNumber] = entry.Address;
         }
 

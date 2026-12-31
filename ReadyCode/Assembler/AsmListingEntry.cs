@@ -12,4 +12,5 @@ namespace ReadyCode.Assembler;
 /// <param name="LineNumber">1-based source line this entry covers.</param>
 /// <param name="Address">The memory address the line's first byte was assembled to.</param>
 /// <param name="Bytes">The bytes the line assembled to, in order.</param>
-public readonly record struct AsmListingEntry(int LineNumber, ushort Address, IReadOnlyList<byte> Bytes);
+/// <param name="SourceFile">The full path of the included file the line is in, or null for the main file.</param>
+public readonly record struct AsmListingEntry(int LineNumber, ushort Address, IReadOnlyList<byte> Bytes, string? SourceFile = null);

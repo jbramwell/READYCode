@@ -124,6 +124,7 @@ public static class AsmTokens
         { ".endif",    new(".endif",   "Ends an \".if\" block. \".fi\" means the same.", "Directives") },
         { ".weak",     new(".weak",    "Starts default definitions: a label or constant defined here is ignored if the file also defines it elsewhere.", "Directives") },
         { ".endweak",  new(".endweak", "Ends a \".weak\" block.", "Directives") },
+        { ".include",  new(".include \"|\"", "Assembles another source file at this point, as if its lines were here. The path is relative to this file's folder.", "Directives") },
         { ".label",    new(".label | = ", "Declares a named constant - an alternate spelling of \"NAME = value\" ported from other assemblers. Same rules apply.", "Directives") },
         { ".encoding", new(".encoding \"|\"", "Sets how \".byte\"/\".text\" string literals convert characters to bytes, from here to the next \".encoding\": ascii, petscii_upper, petscii_mixed, screencode_upper, screencode_mixed.", "Directives") },
     };

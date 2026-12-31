@@ -614,7 +614,7 @@ public partial class MainWindow
     }
 
     // If the caret sits on a label or constant reference, jumps to the document line where that
-    // symbol is defined ("NAME:" or "NAME = value").
+    // symbol is defined ("NAME:" or "NAME = value"), opening the included file it's in if need be.
     private void ExecuteGoToAsmDefinition()
     {
         var document = Editor.Document;
@@ -628,7 +628,7 @@ public partial class MainWindow
             return;
         }
 
-        var definition = AsmSymbolIndex.Analyze(document.Text)
+        var definition = AsmSymbolIndex.Analyze(ViewModel.AssembleSource(document.Text, ViewModel.ActiveTab?.FilePath).ParsedLines)
             .FirstOrDefault(o => o.Name == name &&
                 (o.Kind == AsmSymbolKind.LabelDefinition || o.Kind == AsmSymbolKind.ConstantDefinition));
 
@@ -638,7 +638,16 @@ public partial class MainWindow
             return;
         }
 
-        MoveCaretToDocumentLine(definition.LineNumber);
+        if (definition.SourceFile != null)
+        {
+            OpenFileByPath(definition.SourceFile);
+            // Opening can fail, or show the file as hex, and has then already said why.
+            if (!string.Equals(ViewModel.ActiveTab?.FilePath, definition.SourceFile, StringComparison.OrdinalIgnoreCase)
+                || ViewModel.ActiveTab?.IsHexMode != false)
+                return;
+        }
+
+        MoveCaretToDocumentLine(Math.Min(definition.LineNumber, Editor.Document.LineCount));
     }
 
     // Finds the identifier (label/constant name) spanning column `col` on the given assembly

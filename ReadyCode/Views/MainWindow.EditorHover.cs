@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Moonspace Labs, LLC
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -40,7 +41,7 @@ public partial class MainWindow
         string tooltipText;
         if (TryGetDiagnosticAt(line.Offset + col, out var diagnostic))
         {
-            tooltipText = diagnostic.Message;
+            tooltipText = DescribeDiagnostic(diagnostic);
         }
         else if (isAsm ? !TryGetAsmHoverTooltip(lineText, col, _lastAsmResult, out tooltipText)
                        : !TryGetHoverTooltip(lineText, col, out tooltipText))
@@ -106,6 +107,17 @@ public partial class MainWindow
         }
         diagnostic = default;
         return false;
+    }
+
+    // An included file's problems are all marked on the line that includes it, so say where the
+    // first one is, and how many more there are.
+    private string DescribeDiagnostic(EditorDiagnostic diagnostic)
+    {
+        if (diagnostic.SourceFile == null) return diagnostic.Message;
+
+        int others = _currentDiagnostics.Count(d => d.SourceFile != null && d.Offset == diagnostic.Offset) - 1;
+        string text = $"{Path.GetFileName(diagnostic.SourceFile)}, line {diagnostic.SourceLine}: {diagnostic.Message}";
+        return others > 0 ? $"{text}\n(and {others} more - see the Errors panel)" : text;
     }
 
     private void Editor_MouseHoverStopped(object sender, MouseEventArgs e)

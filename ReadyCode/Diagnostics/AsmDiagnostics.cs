@@ -40,15 +40,20 @@ public static class AsmDiagnostics
         diagnostics.Sort((a, b) => a.Offset.CompareTo(b.Offset));
         return diagnostics;
 
+        // A problem in an included file is marked on the line that includes it. Warnings there
+        // are left for when that file is opened, since they don't stop this one from assembling.
         void Add(IReadOnlyList<AssemblyError> problems, DiagnosticSeverity severity)
         {
             foreach (var problem in problems)
             {
-                int index = problem.LineNumber - 1;
+                if (problem.SourceFile != null && severity == DiagnosticSeverity.Warning) continue;
+
+                int index = (problem.SourceFile == null ? problem.LineNumber : problem.MainLineNumber) - 1;
                 if (index < 0 || index >= lines.Count) continue;
 
                 var (line, offset) = lines[index];
-                diagnostics.Add(new EditorDiagnostic(offset, line.Length, problem.Message, severity));
+                diagnostics.Add(new EditorDiagnostic(offset, line.Length, problem.Message, severity,
+                    problem.SourceFile, problem.SourceFile == null ? 0 : problem.LineNumber));
             }
         }
     }

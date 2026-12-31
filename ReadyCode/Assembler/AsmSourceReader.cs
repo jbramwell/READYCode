@@ -5,7 +5,7 @@ namespace ReadyCode.Assembler;
 
 /// <summary>
 /// Turns a whole source file into parsed lines, handling everything that depends on more than one
-/// line: it leaves out code that an ".if" block excludes, marks ".weak" definitions that are
+/// line: it brings in ".include" files, leaves out code that an ".if" block excludes, marks ".weak" definitions that are
 /// overridden elsewhere, and connects anonymous "+" and "-" references to their labels. Any
 /// problem found is reported as the <see cref="ParsedAsmLine.Error"/> of the line it is on.
 /// </summary>
@@ -17,29 +17,36 @@ public static class AsmSourceReader
     // chain of ".if" blocks can be when each one depends on a constant set inside a later one.
     private const int _maxPasses = 32;
 
+    // Includes can multiply: ten files that each include the next one ten times are ten billion.
+    private const int _maxIncludes = 1000;
+
     #endregion
 
     #region Public Methods
 
     /// <summary>
     /// Parses a source file. The result has one entry for every line, in order; an excluded line
-    /// is returned as if it were blank.
+    /// is returned as if it were blank. The lines of an included file follow the ".include" line,
+    /// with their <see cref="ParsedAsmLine.SourceFile"/> set.
     /// </summary>
     /// <param name="source">The assembly source text.</param>
-    public static List<ParsedAsmLine> Read(string source)
+    /// <param name="sourcePath">The source's full path, which included files are found from, or null if it was never saved.</param>
+    /// <param name="readFile">Reads an included file, or null to read from disk.</param>
+    public static List<ParsedAsmLine> Read(string source, string? sourcePath = null, AsmFileReader? readFile = null)
     {
-        string[] rawLines = source.Split(["\r\n", "\r", "\n"], StringSplitOptions.None);
+        string[] rawLines = SplitLines(source);
+        var files = new AsmIncludeFiles(readFile);
 
         // An ".if" can use a constant defined further down, and which constants exist can itself
         // depend on an ".if". So start from the constants outside every ".if", and repeat until
         // the choice of blocks stops changing.
-        var pass = ReadPass(rawLines, null);
+        var pass = ReadPass(rawLines, sourcePath, files, null);
         if (pass.HasConditions)
         {
             bool settled = false;
             for (int i = 0; i < _maxPasses && !settled; i++)
             {
-                var next = ReadPass(rawLines, FindConstants(pass.Lines));
+                var next = ReadPass(rawLines, sourcePath, files, FindConstants(pass.Lines));
                 settled = i > 0 && next.IncludedLines.SequenceEqual(pass.IncludedLines);
                 pass = next;
             }
@@ -64,21 +71,32 @@ public static class AsmSourceReader
     /// <param name="name">A label or symbol name from a <see cref="ParsedAsmLine"/>.</param>
     public static bool IsAnonymousName(string name) => name.StartsWith('+') || name.StartsWith('-');
 
+    /// <summary>
+    /// Splits text into lines, whichever line endings it uses.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    internal static string[] SplitLines(string text) => text.Split(["\r\n", "\r", "\n"], StringSplitOptions.None);
+
     #endregion
 
     #region Private Methods
 
     // Parses every line once, choosing ".if" blocks using the given constants. With no constants
     // yet (null), every ".if" block is left out.
-    private static Pass ReadPass(string[] rawLines, IReadOnlyDictionary<string, int>? constants)
+    private static Pass ReadPass(string[] rawLines, string? sourcePath, AsmIncludeFiles files, IReadOnlyDictionary<string, int>? constants)
     {
-        var parser = new AsmLineParser();
-        var lines = new List<ParsedAsmLine>(rawLines.Length);
-        var included = new bool[rawLines.Length];
-        var weak = new bool[rawLines.Length];
+        var pass = new Pass(files, constants);
+        ReadFile(pass, rawLines, sourcePath, null, isWeak: false);
+        MarkOverridden(pass.Lines, pass.WeakLines);
+        return pass;
+    }
+
+    // Parses one file into the pass, and any it includes. A block has to end in the file it
+    // starts in, so each file has its own. includedBy is null for the main file.
+    private static void ReadFile(Pass pass, string[] rawLines, string? path, IncludedBy? includedBy, bool isWeak)
+    {
         var ifBlocks = new Stack<IfBlock>();
         var weakBlocks = new Stack<int>();
-        bool hasConditions = false;
 
         for (int i = 0; i < rawLines.Length; i++)
         {
@@ -88,60 +106,50 @@ public static class AsmSourceReader
 
             // Excluded code is never parsed, so it can hold anything, and an ".encoding" in it
             // has no effect. Its ".if" directives still count, to find where the block ends.
-            if (!active && !isIfPart)
-            {
-                lines.Add(BlankLine(i + 1));
-                continue;
-            }
-
-            // A label in front of ".if" belongs to the code around the block.
-            bool lineIsIncluded = block is AsmBlockDirective.If or AsmBlockDirective.None ? active : !isIfPart;
-            var line = isIfPart && !lineIsIncluded ? BlankLine(i + 1) with { Block = block } : parser.ParseLine(rawLines[i], i + 1);
-            included[i] = lineIsIncluded;
+            var line = active && (!isIfPart || block == AsmBlockDirective.If) ? Parse() : BlankLine();
             string? error = null;
 
-            switch (block)
+            switch (isIfPart || active ? block : AsmBlockDirective.None)
             {
                 case AsmBlockDirective.If:
-                    hasConditions = true;
-                    var opened = new IfBlock(i, active);
+                    pass.HasConditions = true;
+                    var opened = new IfBlock(pass.Lines.Count, active);
                     ifBlocks.Push(opened);
-                    if (active) error = Choose(opened, line);
+                    if (active) error = Choose(pass, opened, line);
                     break;
 
                 case AsmBlockDirective.ElseIf:
                 case AsmBlockDirective.Else:
                     string directive = block == AsmBlockDirective.Else ? ".else" : ".elsif";
-                    if (ifBlocks.Count == 0)
+                    if (!ifBlocks.TryPeek(out var current))
                     {
                         error = $"'{directive}' has no matching '.if'.";
+                        break;
                     }
-                    else if (ifBlocks.Peek().ElseSeen)
+
+                    current.IsActive = false;
+                    if (current.ElseSeen)
                     {
                         error = $"'{directive}' can't follow '.else'; '.endif' was expected.";
-                        ifBlocks.Peek().IsActive = false;
+                        break;
                     }
-                    else
+
+                    current.ElseSeen = block == AsmBlockDirective.Else;
+                    if (current.CanChoose)
                     {
-                        var current = ifBlocks.Peek();
-                        current.IsActive = false;
-                        current.ElseSeen = block == AsmBlockDirective.Else;
-                        if (current.CanChoose)
-                        {
-                            line = parser.ParseLine(rawLines[i], i + 1);
-                            error = Choose(current, line);
-                        }
+                        line = Parse();
+                        error = Choose(pass, current, line);
                     }
                     break;
 
                 case AsmBlockDirective.EndIf:
                     if (!ifBlocks.TryPop(out _)) error = "'.endif' has no matching '.if'.";
                     // The block is over, so a label here belongs to the code after it.
-                    if (ifBlocks.Count == 0 || ifBlocks.Peek().IsActive) line = parser.ParseLine(rawLines[i], i + 1);
+                    if (ifBlocks.Count == 0 || ifBlocks.Peek().IsActive) line = Parse();
                     break;
 
                 case AsmBlockDirective.Weak:
-                    weakBlocks.Push(i);
+                    weakBlocks.Push(pass.Lines.Count);
                     break;
 
                 case AsmBlockDirective.EndWeak:
@@ -149,46 +157,80 @@ public static class AsmSourceReader
                     break;
             }
 
-            weak[i] = weakBlocks.Count > 0;
-            lines.Add(error != null && line.Error == null ? line with { Error = error } : line);
+            bool lineIsWeak = isWeak || weakBlocks.Count > 0;
+            int index = pass.Lines.Count;
+            pass.Lines.Add(line);
+            pass.IncludedLines.Add(active && !isIfPart);
+            pass.WeakLines.Add(lineIsWeak);
+
+            if (line.IncludeName != null)
+                error = Include(pass, line.IncludeName, path, new IncludedBy(path, includedBy, includedBy?.MainLineNumber ?? i + 1), lineIsWeak);
+            if (error != null) SetError(pass.Lines, index, error);
+
+            ParsedAsmLine Parse() => InFile(pass.Parser.ParseLine(rawLines[i], i + 1));
+
+            ParsedAsmLine BlankLine() => InFile(new ParsedAsmLine(i + 1, null, null, OperandForm.None, null, null, null));
+
+            ParsedAsmLine InFile(ParsedAsmLine parsed) =>
+                includedBy == null ? parsed : parsed with { SourceFile = path, MainLineNumber = includedBy.MainLineNumber };
         }
 
         foreach (var open in ifBlocks)
-            lines[open.LineIndex] = lines[open.LineIndex] with { Error = "'.if' has no matching '.endif'." };
+            SetError(pass.Lines, open.LineIndex, "'.if' has no matching '.endif'.");
         foreach (int open in weakBlocks)
-            lines[open] = lines[open] with { Error = "'.weak' has no matching '.endweak'." };
+            SetError(pass.Lines, open, "'.weak' has no matching '.endweak'.");
+    }
 
-        MarkOverridden(lines, weak);
-        return new Pass(lines, included, hasConditions);
+    // Adds an included file's lines to the pass, or returns why it can't be included.
+    private static string? Include(Pass pass, string name, string? includingFile, IncludedBy includedBy, bool isWeak)
+    {
+        bool found = pass.Files.TryRead(name, includingFile, out string fullPath, out string[] lines, out string? error);
 
-        // Decides whether the part of an ".if" block that starts at this line is assembled.
-        string? Choose(IfBlock target, ParsedAsmLine line)
+        for (var file = includedBy; file != null; file = file.Parent)
+            if (string.Equals(file.Path, fullPath, StringComparison.OrdinalIgnoreCase))
+                return $"\"{name}\" can't be included here, because it is already being included: a file can't include itself, even through another file.";
+
+        if (!found) return error;
+
+        if (++pass.IncludeCount > _maxIncludes)
+            return $"\"{name}\" can't be included, because the program already includes {_maxIncludes} files.";
+
+        ReadFile(pass, lines, fullPath, includedBy, isWeak);
+        return null;
+    }
+
+    // Decides whether the part of an ".if" block that starts at this line is assembled, returning
+    // an error if its condition can't be worked out.
+    private static string? Choose(Pass pass, IfBlock block, ParsedAsmLine line)
+    {
+        if (pass.Constants == null || line.Error != null) return null;
+
+        long value = 1;
+        string? error = null;
+        if (line.Condition != null && !line.Condition.TryEvaluate(ResolveConstant, out value, out error)) return error;
+
+        block.IsActive = value != 0;
+        if (block.IsActive) block.CanChoose = false;
+        return null;
+
+        bool ResolveConstant(string name, out int constant, out string? resolveError)
         {
-            if (constants == null || line.Error != null) return null;
+            resolveError = null;
+            if (pass.Constants.TryGetValue(name, out constant)) return true;
 
-            long value = 1;
-            string? error = null;
-            if (line.Condition != null && !line.Condition.TryEvaluate(ResolveConstant, out value, out error)) return error;
-
-            target.IsActive = value != 0;
-            if (target.IsActive) target.CanChoose = false;
-            return null;
-        }
-
-        bool ResolveConstant(string name, out int value, out string? error)
-        {
-            error = null;
-            if (constants!.TryGetValue(name, out value)) return true;
-
-            error = $"\"{name}\" can't be used in a condition, because it isn't a constant with a known number value.";
+            resolveError = $"\"{name}\" can't be used in a condition, because it isn't a constant with a known number value.";
             return false;
         }
     }
 
-    private static ParsedAsmLine BlankLine(int lineNumber) => new(lineNumber, null, null, OperandForm.None, null, null, null);
+    // Reports a problem on a line, unless it already has one.
+    private static void SetError(List<ParsedAsmLine> lines, int index, string error)
+    {
+        if (lines[index].Error == null) lines[index] = lines[index] with { Error = error };
+    }
 
     // A normal definition anywhere in the file replaces a ".weak" one of the same name.
-    private static void MarkOverridden(List<ParsedAsmLine> lines, bool[] weak)
+    private static void MarkOverridden(List<ParsedAsmLine> lines, List<bool> weak)
     {
         if (!weak.Contains(true)) return;
 
@@ -295,7 +337,21 @@ public static class AsmSourceReader
 
     #region Private Types
 
-    private sealed record Pass(List<ParsedAsmLine> Lines, bool[] IncludedLines, bool HasConditions);
+    // Everything built up by one pass over the source. The three lists have an entry per line.
+    private sealed class Pass(AsmIncludeFiles files, IReadOnlyDictionary<string, int>? constants)
+    {
+        public AsmIncludeFiles Files { get; } = files;
+        public IReadOnlyDictionary<string, int>? Constants { get; } = constants;
+        public AsmLineParser Parser { get; } = new();
+        public List<ParsedAsmLine> Lines { get; } = [];
+        public List<bool> IncludedLines { get; } = [];
+        public List<bool> WeakLines { get; } = [];
+        public bool HasConditions { get; set; }
+        public int IncludeCount { get; set; }
+    }
+
+    // The chain of files that led to an included one, and the main file's line that started it.
+    private sealed record IncludedBy(string? Path, IncludedBy? Parent, int MainLineNumber);
 
     // An ".if" that hasn't been closed yet. CanChoose is false once one of its parts has been
     // chosen, or from the start when the whole block is inside excluded code.

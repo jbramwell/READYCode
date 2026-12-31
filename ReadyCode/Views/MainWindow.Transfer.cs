@@ -3,7 +3,6 @@
 
 using System.IO;
 using System.Windows;
-using ReadyCode.Assembler;
 using ReadyCode.C64U;
 using ReadyCode.Diff;
 using ReadyCode.Models;
@@ -37,7 +36,7 @@ public partial class MainWindow
         try
         {
             byte[] bytes = File.ReadAllBytes(item.FullPath);
-            await LoadOrRunFileAsync(bytes, item.Kind, item.Name, target, run);
+            await LoadOrRunFileAsync(bytes, item.Kind, item.Name, target, run, item.FullPath);
         }
         catch (Exception ex)
         {
@@ -101,19 +100,18 @@ public partial class MainWindow
     // An .asm file is assembled fresh from its source text (mirroring MainViewModel's own
     // TryBuildPrgData); a .prg/.ml file's bytes are already the final ready-to-transfer payload.
     // Shows an "Assembly Errors" dialog and stops, same as the active-tab Run/Load commands, if
-    // assembling fails.
-    private async Task LoadOrRunFileAsync(byte[] rawBytes, C64UFileKind kind, string displayName, TransferTarget target, bool run)
+    // assembling fails. sourcePath is where the file is on this computer, which is where any files
+    // it includes are found from, or null if it came from a C64 Ultimate or a disk image.
+    private async Task LoadOrRunFileAsync(byte[] rawBytes, C64UFileKind kind, string displayName, TransferTarget target, bool run, string? sourcePath = null)
     {
         byte[] prgBytes;
         if (kind == C64UFileKind.Asm)
         {
-            var result = new Asm6502Assembler().Assemble(
-                DecodeSourceText(rawBytes), ViewModel.Settings.AsmOutputMode == "Standalone",
-                (ushort)ViewModel.Settings.AsmDefaultOriginAddress);
+            var result = ViewModel.AssembleSource(DecodeSourceText(rawBytes), sourcePath);
             if (!result.Success)
             {
                 MessageBox.Show(
-                    string.Join(Environment.NewLine, result.Errors.Select(err => $"Line {err.LineNumber}: {err.Message}")),
+                    string.Join(Environment.NewLine, result.Errors.Select(err => err.Describe())),
                     "Assembly Errors", MessageBoxButton.OK, MessageBoxImage.Error);
                 return;
             }

@@ -47,9 +47,13 @@ public class Asm6502Assembler
     /// The origin to use when <paramref name="standaloneOutput"/> is true and the source has no
     /// ".org" of its own. Ignored otherwise.
     /// </param>
-    public AssemblyResult Assemble(string source, bool standaloneOutput = false, ushort defaultOriginAddress = 0xC000)
+    /// <param name="sourcePath">The source's full path, which ".include" files are found from, or null if it was never saved.</param>
+    /// <param name="readFile">Reads an included file, or null to read from disk.</param>
+    public AssemblyResult Assemble(
+        string source, bool standaloneOutput = false, ushort defaultOriginAddress = 0xC000,
+        string? sourcePath = null, AsmFileReader? readFile = null)
     {
-        var parsedLines = AsmSourceReader.Read(source);
+        var parsedLines = AsmSourceReader.Read(source, sourcePath, readFile);
 
         var errors = new List<AssemblyError>();
         var warnings = FindUnusedColonlessLabels(parsedLines);
@@ -73,7 +77,7 @@ public class Asm6502Assembler
         {
             if (line.ConstantName == null || line.IsOverridden || line.SymbolName != null || line.ConstantIsCurrentAddress || line.OffsetSymbolName != null) continue;
             if (!constants.TryAdd(line.ConstantName, line.NumericValue!.Value))
-                errors.Add(new AssemblyError(line.LineNumber, $"Duplicate constant \"{line.ConstantName}\"."));
+                errors.Add(ErrorAt(line, $"Duplicate constant \"{line.ConstantName}\"."));
         }
 
         // Pre-pass: locate an optional ".org" directive. It must be the first thing in the file -
@@ -88,9 +92,9 @@ public class Asm6502Assembler
             if (line.OrgAddress != null)
             {
                 if (customOrigin != null)
-                    errors.Add(new AssemblyError(line.LineNumber, "Duplicate '.org' directive."));
+                    errors.Add(ErrorAt(line, "Duplicate '.org' directive."));
                 else if (codeSeen)
-                    errors.Add(new AssemblyError(line.LineNumber, "'.org' must appear before any code in the file."));
+                    errors.Add(ErrorAt(line, "'.org' must appear before any code in the file."));
                 else
                     customOrigin = (ushort)line.OrgAddress.Value;
             }
@@ -107,9 +111,7 @@ public class Asm6502Assembler
         // instruction lines (rather than a separate list) so pass 2 emits data and code
         // interleaved in exactly the order they appear in source, not all instructions followed
         // by all data.
-        var encoded = new List<(ParsedAsmLine Line, ushort Address, AddressingMode? Mode)>();
-        // How many bytes each ".fill" line emits, by line number.
-        var fillLengths = new Dictionary<int, int>();
+        var encoded = new List<(ParsedAsmLine Line, ushort Address, AddressingMode? Mode, int FillLength)>();
 
         // Pass 1: assign every label's address and validate mnemonics/addressing modes. Sizing
         // never depends on a label's resolved value (see TryResolveMode), so this single forward
@@ -123,14 +125,14 @@ public class Asm6502Assembler
             if (line.Label != null && !line.IsOverridden)
             {
                 if (constants.ContainsKey(line.Label))
-                    errors.Add(new AssemblyError(line.LineNumber, $"\"{line.Label}\" is already defined as a constant."));
+                    errors.Add(ErrorAt(line, $"\"{line.Label}\" is already defined as a constant."));
                 else if (!labelAddresses.TryAdd(line.Label, address))
-                    errors.Add(new AssemblyError(line.LineNumber, $"Duplicate label \"{line.Label}\"."));
+                    errors.Add(ErrorAt(line, $"Duplicate label \"{line.Label}\"."));
             }
 
             if (line.Error != null)
             {
-                errors.Add(new AssemblyError(line.LineNumber, line.Error));
+                errors.Add(ErrorAt(line, line.Error));
                 continue;
             }
 
@@ -141,24 +143,24 @@ public class Asm6502Assembler
             if (line.ConstantName != null && (line.SymbolName != null || line.ConstantIsCurrentAddress || line.OffsetSymbolName != null))
             {
                 if (labelAddresses.ContainsKey(line.ConstantName))
-                    errors.Add(new AssemblyError(line.LineNumber, $"\"{line.ConstantName}\" is already defined as a label."));
+                    errors.Add(ErrorAt(line, $"\"{line.ConstantName}\" is already defined as a label."));
                 else if (!TryResolveConstantValue(line, constants, labelAddresses, address, out int constValue, out string? constError))
-                    errors.Add(new AssemblyError(line.LineNumber, constError!));
+                    errors.Add(ErrorAt(line, constError!));
                 else if (!constants.TryAdd(line.ConstantName, constValue))
-                    errors.Add(new AssemblyError(line.LineNumber, $"Duplicate constant \"{line.ConstantName}\"."));
+                    errors.Add(ErrorAt(line, $"Duplicate constant \"{line.ConstantName}\"."));
                 continue;
             }
 
             if (line.ByteData != null)
             {
-                encoded.Add((line, address, null));
+                encoded.Add((line, address, null, 0));
                 address += (ushort)line.ByteData.Count;
                 continue;
             }
 
             if (line.WordData != null)
             {
-                encoded.Add((line, address, null));
+                encoded.Add((line, address, null, 0));
                 address += (ushort)(2 * line.WordData.Count);
                 continue;
             }
@@ -167,12 +169,11 @@ public class Asm6502Assembler
             {
                 if (!TryGetFillLength(line.Fill, address, constants, labelAddresses, out int fillLength, out string? fillError))
                 {
-                    errors.Add(new AssemblyError(line.LineNumber, fillError!));
+                    errors.Add(ErrorAt(line, fillError!));
                     continue;
                 }
 
-                encoded.Add((line, address, null));
-                fillLengths[line.LineNumber] = fillLength;
+                encoded.Add((line, address, null, fillLength));
                 address += (ushort)fillLength;
                 continue;
             }
@@ -181,11 +182,11 @@ public class Asm6502Assembler
 
             if (!TryResolveMode(line, constants, out AddressingMode mode, out string? modeError))
             {
-                errors.Add(new AssemblyError(line.LineNumber, modeError!));
+                errors.Add(ErrorAt(line, modeError!));
                 continue;
             }
 
-            encoded.Add((line, address, mode));
+            encoded.Add((line, address, mode, 0));
             address += (ushort)mode.InstructionLength();
         }
 
@@ -195,7 +196,7 @@ public class Asm6502Assembler
         // Pass 2: emit real bytes, resolving label references now that every address is known.
         var codeBytes = new List<byte>();
         var listingEntries = new List<AsmListingEntry>();
-        foreach (var (line, lineAddress, mode) in encoded)
+        foreach (var (line, lineAddress, mode, fillLength) in encoded)
         {
             int startIndex = codeBytes.Count;
 
@@ -212,19 +213,18 @@ public class Asm6502Assembler
                     {
                         if (!TryResolveValue(entry.SymbolName, null, entry.SymbolOffset, (ushort)(lineAddress + entry.Index), constants, labelAddresses, out int symbolValue, out string? symbolError))
                         {
-                            errors.Add(new AssemblyError(line.LineNumber, symbolError!));
+                            errors.Add(ErrorAt(line, symbolError!));
                             continue;
                         }
 
                         if (entry.Part == AsmBytePart.Whole && symbolValue is < 0 or > 0xFF)
                         {
-                            errors.Add(new AssemblyError(line.LineNumber,
-                                $"{entry.Directive} value {entry.Text} is {symbolValue} (${symbolValue:X}), which doesn't fit a byte (0-255). Use <{entry.Text} or >{entry.Text} for its low or high byte."));
+                            errors.Add(ErrorAt(line, $"{entry.Directive} value {entry.Text} is {symbolValue} (${symbolValue:X}), which doesn't fit a byte (0-255). Use <{entry.Text} or >{entry.Text} for its low or high byte."));
                             continue;
                         }
                         if (symbolValue is < 0 or > 0xFFFF)
                         {
-                            errors.Add(new AssemblyError(line.LineNumber, $"{entry.Directive} value {entry.Text} is {symbolValue}, which doesn't fit 16 bits (0-65535)."));
+                            errors.Add(ErrorAt(line, $"{entry.Directive} value {entry.Text} is {symbolValue}, which doesn't fit 16 bits (0-65535)."));
                             continue;
                         }
 
@@ -235,10 +235,10 @@ public class Asm6502Assembler
                 {
                     if (!TryGetFillValue(line.Fill, lineAddress, constants, labelAddresses, out byte fillValue, out string? fillError))
                     {
-                        errors.Add(new AssemblyError(line.LineNumber, fillError!));
+                        errors.Add(ErrorAt(line, fillError!));
                         continue;
                     }
-                    codeBytes.AddRange(Enumerable.Repeat(fillValue, fillLengths[line.LineNumber]));
+                    codeBytes.AddRange(Enumerable.Repeat(fillValue, fillLength));
                 }
                 else
                 {
@@ -246,14 +246,14 @@ public class Asm6502Assembler
                     {
                         if (!TryResolveValue(entry.SymbolName, entry.NumericValue, entry.SymbolOffset, lineAddress, constants, labelAddresses, out int wordValue, out string? wordError))
                         {
-                            errors.Add(new AssemblyError(line.LineNumber, wordError!));
+                            errors.Add(ErrorAt(line, wordError!));
                             continue;
                         }
                         wordValue = AsmLineParser.ApplyBytePart(wordValue, entry.Part);
 
                         if (wordValue is < 0 or > 0xFFFF)
                         {
-                            errors.Add(new AssemblyError(line.LineNumber, entry.Text != null
+                            errors.Add(ErrorAt(line, entry.Text != null
                                 ? $".word value {entry.Text} is {wordValue} (${wordValue:X}), which doesn't fit 16 bits (0-65535)."
                                 : $"Value {wordValue} does not fit a 16-bit operand (0-65535)."));
                             continue;
@@ -271,7 +271,7 @@ public class Asm6502Assembler
             }
 
             if (codeBytes.Count > startIndex)
-                listingEntries.Add(new AsmListingEntry(line.LineNumber, lineAddress, codeBytes.GetRange(startIndex, codeBytes.Count - startIndex)));
+                listingEntries.Add(new AsmListingEntry(line.LineNumber, lineAddress, codeBytes.GetRange(startIndex, codeBytes.Count - startIndex), line.SourceFile));
         }
 
         if (errors.Count > 0)
@@ -301,6 +301,9 @@ public class Asm6502Assembler
 
     #region Private Methods
 
+    private static AssemblyError ErrorAt(ParsedAsmLine line, string message) =>
+        new(line.LineNumber, message, line.SourceFile, line.MainLineNumber);
+
     // A three-letter label written without a colon looks exactly like a mistyped mnemonic in
     // column 1 ("RST" for "RTS" becomes a label, silently, and the instruction is lost) - so one
     // that nothing refers to gets a warning. A label with a colon is deliberate, and so is a
@@ -328,7 +331,7 @@ public class Asm6502Assembler
                 string hint = line.Mnemonic == null && line.ByteData == null && line.WordData == null && line.Fill == null
                     ? $" If \"{line.Label}\" was meant to be an instruction, check its spelling."
                     : string.Empty;
-                warnings.Add(new AssemblyError(line.LineNumber, $"Label \"{line.Label}\" is never used.{hint}"));
+                warnings.Add(ErrorAt(line, $"Label \"{line.Label}\" is never used.{hint}"));
             }
         }
         return warnings;
@@ -569,7 +572,7 @@ public class Asm6502Assembler
             case AddressingMode.Relative:
                 if (!TryResolveValue(line.SymbolName, line.NumericValue, line.SymbolOffset, lineAddress, constants, labelAddresses, out int target, out string? targetError))
                 {
-                    errors.Add(new AssemblyError(line.LineNumber, targetError!));
+                    errors.Add(ErrorAt(line, targetError!));
                     return;
                 }
                 target = AsmLineParser.ApplyBytePart(target, line.OperandPart);
@@ -577,8 +580,7 @@ public class Asm6502Assembler
                 int offset = target - (lineAddress + 2);
                 if (offset is < -128 or > 127)
                 {
-                    errors.Add(new AssemblyError(line.LineNumber,
-                        $"Branch target out of range (offset {offset}) - must be within -128..127 of the instruction following the branch."));
+                    errors.Add(ErrorAt(line, $"Branch target out of range (offset {offset}) - must be within -128..127 of the instruction following the branch."));
                     return;
                 }
 
@@ -588,7 +590,7 @@ public class Asm6502Assembler
             case AddressingMode.Immediate:
                 if (!TryResolveValue(line.SymbolName, line.NumericValue, line.SymbolOffset, lineAddress, constants, labelAddresses, out int immValue, out string? immError))
                 {
-                    errors.Add(new AssemblyError(line.LineNumber, immError!));
+                    errors.Add(ErrorAt(line, immError!));
                     return;
                 }
 
@@ -604,7 +606,7 @@ public class Asm6502Assembler
 
                 if (line.Form == OperandForm.Immediate && maskedValue is < 0 or > 0xFF)
                 {
-                    errors.Add(new AssemblyError(line.LineNumber, $"Value {maskedValue} does not fit an 8-bit operand (0-255)."));
+                    errors.Add(ErrorAt(line, $"Value {maskedValue} does not fit an 8-bit operand (0-255)."));
                     return;
                 }
 
@@ -618,14 +620,14 @@ public class Asm6502Assembler
             case AddressingMode.IndirectY:
                 if (!TryResolveValue(line.SymbolName, line.NumericValue, line.SymbolOffset, lineAddress, constants, labelAddresses, out int byteValue, out string? byteError))
                 {
-                    errors.Add(new AssemblyError(line.LineNumber, byteError!));
+                    errors.Add(ErrorAt(line, byteError!));
                     return;
                 }
                 byteValue = AsmLineParser.ApplyBytePart(byteValue, line.OperandPart);
 
                 if (byteValue is < 0 or > 0xFF)
                 {
-                    errors.Add(new AssemblyError(line.LineNumber, $"Value {byteValue} does not fit an 8-bit operand (0-255)."));
+                    errors.Add(ErrorAt(line, $"Value {byteValue} does not fit an 8-bit operand (0-255)."));
                     return;
                 }
 
@@ -638,14 +640,14 @@ public class Asm6502Assembler
             case AddressingMode.Indirect:
                 if (!TryResolveValue(line.SymbolName, line.NumericValue, line.SymbolOffset, lineAddress, constants, labelAddresses, out int wordValue, out string? wordError))
                 {
-                    errors.Add(new AssemblyError(line.LineNumber, wordError!));
+                    errors.Add(ErrorAt(line, wordError!));
                     return;
                 }
                 wordValue = AsmLineParser.ApplyBytePart(wordValue, line.OperandPart);
 
                 if (wordValue is < 0 or > 0xFFFF)
                 {
-                    errors.Add(new AssemblyError(line.LineNumber, $"Value {wordValue} does not fit a 16-bit operand (0-65535)."));
+                    errors.Add(ErrorAt(line, $"Value {wordValue} does not fit a 16-bit operand (0-65535)."));
                     return;
                 }
 

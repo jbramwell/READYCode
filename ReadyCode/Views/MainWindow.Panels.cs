@@ -5,7 +5,6 @@ using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
-using ReadyCode.Assembler;
 using ReadyCode.Models;
 using ReadyCode.Tokenizer;
 
@@ -203,8 +202,7 @@ public partial class MainWindow
         }
         else if (ViewModel.ActiveTab?.Language == EditorLanguage.Asm)
         {
-            var asmResult = new Asm6502Assembler().Assemble(
-                text, ViewModel.Settings.AsmOutputMode == "Standalone", (ushort)ViewModel.Settings.AsmDefaultOriginAddress);
+            var asmResult = ViewModel.AssembleSource(text, ViewModel.ActiveTab.FilePath);
             byteLabel = "Assembled bytes";
             if (asmResult.Success)
             {

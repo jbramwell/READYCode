@@ -49,10 +49,22 @@ A small set of directives is supported:
 - `.fill count` embeds `count` zero bytes, for buffers and variables, and `.fill count, value` repeats another byte. Both can be [expressions](#expressions), so `.fill $1100-*` pads up to `$1100`. The count can only use constants, `*`, and labels from earlier in the file.
 - `.if`, `.elsif`, `.else` and `.endif` choose which code to assemble; see [Conditional assembly](#conditional-assembly).
 - `.weak` and `.endweak` surround default definitions; see [Default definitions](#default-definitions).
+- `.include "file"` assembles another file at that point; see [Including other files](#including-other-files).
 - `NAME = value` (or `.label NAME = value`, an accepted alias for sources ported from KickAssembler) declares a named constant.
 - `.encoding "mode"` sets how quoted strings in `.byte` / `.text` are converted to bytes, from that point in the file onward until the next `.encoding` directive. Supported modes: `ascii` (the default - the same conversion as BASIC string literals), `petscii_upper` / `petscii_mixed` (PETSCII codes, matching the C64's uppercase-only or upper/lowercase charset), and `screencode_upper` / `screencode_mixed` (the equivalent screen codes, for POKEing text directly into screen memory).
 
 There is no macro support.
+
+### Including other files
+
+`.include "music.asm"` assembles another source file at that point, exactly as if its lines had been typed there, so labels and constants are shared in both directions. The path is relative to the folder of the file containing the `.include`, so save a new file before including others from it. Included files can include more files, but not themselves.
+
+- **Unsaved edits count.** If the included file is open in another tab, READYCode uses what's in the tab.
+- **Assemble the main file.** Run and Load always work on the file in the active tab, and a file meant to be included often won't assemble alone, because it uses labels from the main one.
+- **Problems in an included file** are underlined on the main file's `.include` line. The Errors panel shows the file and line of each one; double-click it to go there.
+- **Go to Definition** opens the included file when that's where a label or constant is defined. The Symbols panel lists only the active file's own lines.
+
+Blocks such as `.if` must end in the same file they start in. A file on a network share can only be included by a file on the same share, and files on the C64 Ultimate or inside a disk image can't include others.
 
 ### Conditional assembly
 

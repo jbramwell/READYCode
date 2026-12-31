@@ -214,6 +214,15 @@ public sealed record AsmFill(AsmExpression Count, AsmExpression? Value);
 /// True for a label or constant defined in a ".weak" block when the file also has a normal
 /// definition of the same name, which is the one that counts. Set by <see cref="AsmSourceReader"/>.
 /// </param>
+/// <param name="IncludeName">The file named by an ".include" line, as written, or null otherwise.</param>
+/// <param name="SourceFile">
+/// The full path of the included file this line is in, or null for the main file.
+/// <paramref name="LineNumber"/> counts from the start of that file. Set by <see cref="AsmSourceReader"/>.
+/// </param>
+/// <param name="MainLineNumber">
+/// For a line in an included file, the line of the main file whose ".include" brought it in,
+/// directly or through another file. 0 for a line of the main file itself.
+/// </param>
 public sealed record ParsedAsmLine(
     int LineNumber,
     string? Label,
@@ -239,7 +248,10 @@ public sealed record ParsedAsmLine(
     AsmFill? Fill = null,
     AsmBlockDirective Block = AsmBlockDirective.None,
     AsmExpression? Condition = null,
-    bool IsOverridden = false);
+    bool IsOverridden = false,
+    string? IncludeName = null,
+    string? SourceFile = null,
+    int MainLineNumber = 0);
 
 /// <summary>
 /// Parses a single line of 6502 assembly source into its label, mnemonic, and operand shape.
@@ -502,6 +514,16 @@ public class AsmLineParser
             return TryParseFillDirective(fillArgs, out AsmFill? fill, out string? fillError)
                 ? new ParsedAsmLine(lineNumber, label, null, OperandForm.None, null, null, null, Fill: fill)
                 : new ParsedAsmLine(lineNumber, label, null, OperandForm.None, null, null, fillError);
+        }
+
+        // ".include "file"" - AsmSourceReader reads the file and puts its lines after this one.
+        if (IsDirective(code, ".include", out string includeArgs))
+        {
+            string? name = includeArgs.Length > 2 && includeArgs[0] is ('"' or '\'') && includeArgs.IndexOf(includeArgs[0], 1) == includeArgs.Length - 1
+                ? includeArgs[1..^1]
+                : null;
+            return new ParsedAsmLine(lineNumber, label, null, OperandForm.None, null, null,
+                name == null ? "'.include' needs a file name in quotes, such as .include \"music.asm\"." : null, IncludeName: name);
         }
 
         // ".if", ".weak" and the rest only mark where a block starts, divides or ends here;
