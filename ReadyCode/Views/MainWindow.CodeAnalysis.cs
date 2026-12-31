@@ -34,7 +34,7 @@ public partial class MainWindow
     {
         var document = Editor.Document;
         AssemblyResult? asmResult = document != null && ViewModel.ActiveTab?.Language == EditorLanguage.Asm
-            ? ViewModel.AssembleSource(document.Text, ViewModel.ActiveTab.FilePath)
+            ? ViewModel.AssembleForEditing(ViewModel.ActiveTab)
             : null;
 
         RunDiagnostics(asmResult);
@@ -92,7 +92,7 @@ public partial class MainWindow
             ? language switch
             {
                 EditorLanguage.Asm   => AsmDiagnostics.Analyze(
-                    Editor.Document.Text, asmResult ?? ViewModel.AssembleSource(Editor.Document.Text, ViewModel.ActiveTab!.FilePath)),
+                    Editor.Document.Text, asmResult ??= ViewModel.AssembleForEditing(ViewModel.ActiveTab!)),
                 EditorLanguage.Basic => BasicDiagnostics.Analyze(Editor.Document.Text),
                 _                    => Array.Empty<EditorDiagnostic>(),
             }
@@ -104,6 +104,15 @@ public partial class MainWindow
         // refresh the cross-tab Errors panel to match - every debounced re-analysis and every
         // tab activation both flow through here, so this is the one place that needs to know.
         if (ViewModel.ActiveTab != null) ViewModel.ActiveTab.Diagnostics = _currentDiagnostics;
+
+        // Editing or opening a program also changes what's wrong in the open files it includes -
+        // most often, labels they need are now defined.
+        if (asmResult != null && ViewModel.Settings.EnableLinting)
+            foreach (var tab in ViewModel.OpenTabs)
+                if (!ReferenceEquals(tab, ViewModel.ActiveTab) && tab.FilePath != null && !tab.IsDisassemblyMode
+                    && MainViewModel.IsAsmSource(tab) && asmResult.Includes(tab.FilePath))
+                    tab.Diagnostics = AsmDiagnostics.Analyze(tab.Document.Text, ViewModel.AssembleForEditing(tab));
+
         RefreshErrorsPanel();
     }
 
@@ -399,7 +408,7 @@ public partial class MainWindow
             return;
         }
 
-        asmResult ??= ViewModel.AssembleSource(document.Text, ViewModel.ActiveTab.FilePath);
+        asmResult ??= ViewModel.AssembleForEditing(ViewModel.ActiveTab);
         _lastAsmResult = asmResult;
 
         UpdateAsmGutterAddresses(asmResult);

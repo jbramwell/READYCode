@@ -77,4 +77,67 @@ public class AssemblyResult
     public IReadOnlyList<ParsedAsmLine> ParsedLines { get; set; } = [];
 
     #endregion
+
+    #region Public Methods
+
+    /// <summary>
+    /// Whether the program includes a file, directly or through another file.
+    /// </summary>
+    /// <param name="path">The file's full path.</param>
+    public bool Includes(string path) => ParsedLines.Any(l => IsSameFile(l.SourceFile, path));
+
+    /// <summary>
+    /// Returns this result as seen from a file the program includes, for editing that file: its
+    /// own lines have no source file, and the main file's have the main file's path. Only problems
+    /// in the file itself are kept.
+    /// </summary>
+    /// <param name="path">The included file's full path.</param>
+    /// <param name="mainPath">The main file's full path.</param>
+    public AssemblyResult ViewFrom(string path, string mainPath)
+    {
+        return new AssemblyResult
+        {
+            Success = Success,
+            PrgBytes = PrgBytes,
+            Errors = ProblemsHere(Errors),
+            Warnings = ProblemsHere(Warnings),
+            Origin = Origin,
+            HasExplicitOrigin = HasExplicitOrigin,
+            Labels = Labels,
+            Constants = Constants,
+            ListingEntries = [.. ListingEntries.Select(e => e with { SourceFile = Seen(e.SourceFile) })],
+            // A file can be included more than once, but its lines are only there to see once.
+            ParsedLines = [.. ParsedLines.Select(l => l with { SourceFile = Seen(l.SourceFile) }).DistinctBy(l => (l.SourceFile?.ToUpperInvariant(), l.LineNumber))],
+        };
+
+        string? Seen(string? file) => file == null ? mainPath : IsSameFile(file, path) ? null : file;
+
+        IReadOnlyList<AssemblyError> ProblemsHere(IReadOnlyList<AssemblyError> problems) =>
+            [.. problems.Where(p => IsSameFile(p.SourceFile, path)).Select(p => new AssemblyError(p.LineNumber, p.Message)).Distinct()];
+    }
+
+    /// <summary>
+    /// Finds the program that a file is part of, and returns its result as seen from that file
+    /// (see <see cref="ViewFrom"/>), or null if none of the programs include it. With several to
+    /// choose from, the one with the fewest problems is used, since it's most likely the whole
+    /// program rather than another part of it.
+    /// </summary>
+    /// <param name="path">The file's full path.</param>
+    /// <param name="programs">Each program's main file and its result.</param>
+    public static AssemblyResult? FindViewFrom(string path, IEnumerable<(string MainPath, AssemblyResult Result)> programs)
+    {
+        var (mainPath, result) = programs
+            .Where(p => p.Result.Includes(path))
+            .OrderBy(p => p.Result.Errors.Count)
+            .FirstOrDefault();
+        return result?.ViewFrom(path, mainPath);
+    }
+
+    #endregion
+
+    #region Private Methods
+
+    private static bool IsSameFile(string? file, string path) => string.Equals(file, path, StringComparison.OrdinalIgnoreCase);
+
+    #endregion
 }

@@ -1749,9 +1749,35 @@ public class MainViewModel : INotifyPropertyChanged
     public AssemblyResult AssembleSource(string source, string? sourcePath) => new Asm6502Assembler().Assemble(
         source, Settings.AsmOutputMode == "Standalone", (ushort)Settings.AsmDefaultOriginAddress, sourcePath, ReadIncludedFile);
 
+    /// <summary>
+    /// Assembles a tab's source code to check it and find its symbols. If another open tab's
+    /// program includes the file, it's checked as part of that program, which may define labels it
+    /// needs; otherwise it's checked on its own. This is only for editing: Run and Load always
+    /// assemble the tab itself.
+    /// </summary>
+    /// <param name="tab">The assembly tab to check.</param>
+    public AssemblyResult AssembleForEditing(EditorTab tab)
+    {
+        if (tab.FilePath is { } path)
+        {
+            var programs = OpenTabs
+                .Where(t => !ReferenceEquals(t, tab) && t.FilePath != null && IsAsmSource(t)
+                    && t.Document.Text.Contains(".include", StringComparison.OrdinalIgnoreCase))
+                .Select(t => (t.FilePath!, AssembleSource(t.Document.Text, t.FilePath)));
+            if (AssemblyResult.FindViewFrom(path, programs) is { } view) return view;
+        }
+
+        return AssembleSource(tab.Document.Text, tab.FilePath);
+    }
+
+    /// <summary>
+    /// Whether a tab shows assembly source code as text.
+    /// </summary>
+    /// <param name="tab">The tab.</param>
+    public static bool IsAsmSource(EditorTab tab) => tab.Language == EditorLanguage.Asm && !tab.IsHexMode && !tab.IsCompareMode;
+
     private string? ReadIncludedFile(string fullPath) =>
-        OpenTabs.FirstOrDefault(t => t.Language == EditorLanguage.Asm && !t.IsHexMode && !t.IsCompareMode
-            && string.Equals(t.FilePath, fullPath, StringComparison.OrdinalIgnoreCase))?.Document.Text
+        OpenTabs.FirstOrDefault(t => IsAsmSource(t) && string.Equals(t.FilePath, fullPath, StringComparison.OrdinalIgnoreCase))?.Document.Text
         ?? AsmIncludeFiles.ReadFromDisk(fullPath);
 
     // Builds the .prg bytes to send to VICE or the C64U: assembles machine code for an Asm tab, or

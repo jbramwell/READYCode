@@ -61,6 +61,7 @@ There is no macro support.
 
 - **Unsaved edits count.** If the included file is open in another tab, READYCode uses what's in the tab.
 - **Assemble the main file.** Run and Load always work on the file in the active tab, and a file meant to be included often won't assemble alone, because it uses labels from the main one.
+- **Keep the main file open** while you edit a file it includes. The editor then checks the included file as part of the whole program. Without the main file open, labels defined there are reported as undefined.
 - **Problems in an included file** are underlined on the main file's `.include` line. The Errors panel shows the file and line of each one; double-click it to go there.
 - **Go to Definition** opens the included file when that's where a label or constant is defined. The Symbols panel lists only the active file's own lines.
 

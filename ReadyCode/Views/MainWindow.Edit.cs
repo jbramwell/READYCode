@@ -628,7 +628,7 @@ public partial class MainWindow
             return;
         }
 
-        var definition = AsmSymbolIndex.Analyze(ViewModel.AssembleSource(document.Text, ViewModel.ActiveTab?.FilePath).ParsedLines)
+        var definition = AsmSymbolIndex.Analyze(ViewModel.AssembleForEditing(ViewModel.ActiveTab!).ParsedLines)
             .FirstOrDefault(o => o.Name == name &&
                 (o.Kind == AsmSymbolKind.LabelDefinition || o.Kind == AsmSymbolKind.ConstantDefinition));
 

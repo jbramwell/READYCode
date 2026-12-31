@@ -218,6 +218,58 @@ public class AsmIncludeTests
         Assert.Empty(AsmDiagnostics.Analyze("* = $1000\n .include \"a.asm\"", result));
     }
 
+    // ── Editing an included file ─────────────────────────────────────────────────
+
+    [Fact]
+    public void ViewFrom_AnIncludedFile_UsesTheProgramsLabels_AndShowsOnlyItsOwnProblems()
+    {
+        const string lib = @"C:\game\lib.asm";
+        _files[lib] = "play lda song\n sta nowhere\n rts";
+        _files[@"C:\game\song.asm"] = "song .byte 1\n .word missing";
+
+        var result = Assemble(" jsr play\n lda absent\n .include \"lib.asm\"\n .include \"song.asm\"");
+        var view = result.ViewFrom(lib, _mainPath);
+
+        Assert.True(result.Includes(@"c:\GAME\lib.asm"));
+        Assert.False(result.Includes(_mainPath));
+        Assert.Equal(3, result.Errors.Count);
+        Assert.Equal("Line 2: Undefined label \"nowhere\".", Assert.Single(view.Errors).Describe());
+
+        // "play" is defined here and used in the main file; "song" is the other way around.
+        var symbols = AsmSymbolIndex.Analyze(view.ParsedLines);
+        Assert.Contains(new AsmSymbolOccurrence("play", 1, AsmSymbolKind.LabelDefinition), symbols);
+        Assert.Contains(new AsmSymbolOccurrence("play", 2, AsmSymbolKind.Reference, _mainPath), symbols);
+        Assert.Contains(new AsmSymbolOccurrence("song", 1, AsmSymbolKind.Reference), symbols);
+        Assert.Contains(new AsmSymbolOccurrence("song", 1, AsmSymbolKind.LabelDefinition, @"C:\game\song.asm"), symbols);
+    }
+
+    [Fact]
+    public void ViewFrom_AFileIncludedTwice_ShowsEachLineAndProblemOnce()
+    {
+        const string lib = @"C:\game\lib.asm";
+        _files[lib] = " lda nowhere\n rts";
+
+        var view = Assemble(" .include \"lib.asm\"\n .include \"LIB.asm\"").ViewFrom(lib, _mainPath);
+
+        Assert.Single(view.Errors);
+        Assert.Equal([1, 2], view.ParsedLines.Where(l => l.SourceFile == null).Select(l => l.LineNumber));
+    }
+
+    [Fact]
+    public void FindViewFrom_PicksTheProgramThatIncludesTheFile_WithTheFewestProblems()
+    {
+        const string lib = @"C:\game\lib.asm";
+        _files[lib] = " lda song";
+        var unrelated = Assemble(" rts");
+        var partial = Assemble(" .include \"lib.asm\"");
+        var whole = Assemble(" .include \"lib.asm\"\nsong .byte 1");
+
+        Assert.Null(AssemblyResult.FindViewFrom(lib, []));
+        Assert.Null(AssemblyResult.FindViewFrom(lib, [(_mainPath, unrelated)]));
+        Assert.Single(AssemblyResult.FindViewFrom(lib, [(_mainPath, unrelated), (_mainPath, partial)])!.Errors);
+        Assert.Empty(AssemblyResult.FindViewFrom(lib, [(_mainPath, partial), (_mainPath, whole)])!.Errors);
+    }
+
     #endregion
 
     #region Private Methods
