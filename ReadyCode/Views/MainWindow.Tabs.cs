@@ -357,13 +357,7 @@ public partial class MainWindow
             if (result == MessageBoxResult.Yes && !SaveTabWithDialog(tab)) return false;
         }
 
-        bool isActiveTab = ReferenceEquals(ViewModel.ActiveTab, tab);
-        _closedTabHistory.Add(new ClosedTabSnapshot(
-            tab.FilePath,
-            tab.Document.Text,
-            tab.IsModified,
-            isActiveTab ? Editor.CaretOffset : tab.CaretOffset,
-            isActiveTab ? Editor.VerticalOffset : tab.ScrollOffsetY));
+        _closedTabHistory.Add(tab);
         if (_closedTabHistory.Count > _maxClosedTabHistory)
             _closedTabHistory.RemoveAt(0);
 
@@ -394,22 +388,23 @@ public partial class MainWindow
     {
         if (_closedTabHistory.Count == 0) return;
 
-        ClosedTabSnapshot snapshot = _closedTabHistory[^1];
+        EditorTab tab = _closedTabHistory[^1];
         _closedTabHistory.RemoveAt(_closedTabHistory.Count - 1);
 
-        var tab = new EditorTab { FilePath = snapshot.FilePath };
-        if (snapshot.FilePath != null)
+        // If the file has been opened again since, show that tab, unless this one has edits to restore.
+        if (!tab.IsModified && ViewModel.OpenTabs.FirstOrDefault(t => IsSameFile(t, tab)) is { } openTab)
         {
-            tab.Language = LanguageClassifier.Classify(snapshot.FilePath);
-            tab.Kind = FileClassifier.Classify(snapshot.FilePath, isFolder: false);
+            ActivateTab(openTab);
+            return;
         }
-        tab.Document.Text = snapshot.Text;
-        tab.CaretOffset = Math.Min(snapshot.CaretOffset, tab.Document.TextLength);
-        tab.ScrollOffsetY = snapshot.ScrollOffsetY;
+
         ViewModel.OpenTabs.Add(tab);
         ActivateTab(tab);
-        tab.IsModified = snapshot.WasModified; // reset any spurious change event from document setup
     }
+
+    private static bool IsSameFile(EditorTab a, EditorTab b)
+        => a.FilePath != null ? string.Equals(a.FilePath, b.FilePath, StringComparison.OrdinalIgnoreCase)
+            : a.VirtualSourceId != null && a.VirtualSourceId == b.VirtualSourceId;
 
     #endregion
 

@@ -30,11 +30,6 @@ namespace ReadyCode.Views;
 /// </summary>
 public partial class MainWindow : Window
 {
-    // Snapshot of a closed tab's state, kept in _closedTabHistory so Ctrl+Shift+T can restore
-    // it exactly - including unsaved content, since the tab may never have matched disk.
-    private sealed record ClosedTabSnapshot(
-        string? FilePath, string Text, bool WasModified, int CaretOffset, double ScrollOffsetY);
-
     #region Private Fields
 
     // Custom clipboard format that stores raw UTF-16LE bytes so PETSCII control
@@ -110,7 +105,10 @@ public partial class MainWindow : Window
     // Closed-tab history for Ctrl+Shift+T, most-recently-closed last. In-memory only (starts
     // empty each run) and capped at 20 entries, oldest evicted first.
     private const int _maxClosedTabHistory = 20;
-    private readonly List<ClosedTabSnapshot> _closedTabHistory = new();
+
+    // Closed tabs, newest last, kept whole so Ctrl+Shift+T restores them exactly: unsaved content,
+    // hex bytes, and which file on the C64 Ultimate or in a disk image they came from.
+    private readonly List<EditorTab> _closedTabHistory = new();
 
     // Keyword completion
     private CompletionWindow? _completionWindow;
