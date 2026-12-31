@@ -110,6 +110,9 @@ public class FileTreeItem : INotifyPropertyChanged
 
     #region Public Properties
 
+    // Real names in a disk image are all capitals, so this can't be one.
+    private const string EmptyDiskName = "(empty disk)";
+
     /// <summary>
     /// Gets the file or folder's display name.
     /// </summary>
@@ -203,6 +206,11 @@ public class FileTreeItem : INotifyPropertyChanged
     /// disk - it has no <see cref="FullPath"/> and its content is already in memory.
     /// </summary>
     public bool IsVirtual => Content != null;
+
+    /// <summary>
+    /// Gets whether this is only the "(empty disk)" note shown inside a disk image with no files.
+    /// </summary>
+    public bool IsEmptyDiskNote => IsVirtual && Name == EmptyDiskName;
 
     /// <summary>
     /// Gets the full path of the disk image this file was read from, for a "virtual" entry, or
@@ -359,7 +367,7 @@ public class FileTreeItem : INotifyPropertyChanged
                     // expand-to-zero-items transition is exactly what's suspected to wedge the
                     // TreeView above.
                     if (Children.Count == 0)
-                        Children.Add(new FileTreeItem("(empty disk)", [], C64UFileKind.Other, FullPath));
+                        Children.Add(new FileTreeItem(EmptyDiskName, [], C64UFileKind.Other, FullPath));
                 }
                 catch
                 {

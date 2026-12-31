@@ -44,14 +44,54 @@ A file that's deleted while open stays open, and saving it puts the file back.
 ## Drag and drop
 
 Within a tree, dragging an item onto a folder moves it there; dragging it onto a `.d64`/`.d81` disk
-image embeds it directly inside the image instead, assembling `.asm`/`.s` source or tokenizing `.bas`
-source along the way. This works within and between both the local Folder Explorer and the C64U
+image embeds it directly inside the image instead. This works in both the local Folder Explorer and the C64U
 Explorer.
 
-Dragging files in from Windows Explorer works the same way: drop them on a folder to copy (or upload,
-for the C64U Explorer) them in, or on a disk image to embed them. Dropped anywhere else in the window,
-they open as new tabs instead - this fallback only accepts `.prg` files, and rejects the drop entirely
-if any file in the selection isn't a `.prg`.
+However you add a file to a disk image, `.bas` source is tokenized into a program you can `LOAD`, and
+`.asm`/`.s` source is stored as text, in a SEQ file that opens in the Assembly editor. To add the assembled
+program instead, right-click the disk image and choose **Assemble and Add...**.
+
+Files and folders dragged in from Windows File Explorer are copied into the folder you drop them on.
+Drop them on a file and they go into the folder that file is in; drop them on the Folder Explorer's
+heading or empty space and they go into the open folder. Files dropped on a `.d64` or `.d81` disk image,
+or on a program inside one, are embedded in it. Other disk image formats, such as `.d71` and `.g64`, can't
+take files. While you drag, the status bar says where the files will go. Dropped anywhere else in the window, they open as new tabs, but only if every one is a `.prg`.
+
+You can also drag a file or folder out of either Explorer and drop it in Windows File Explorer or on the
+desktop. This always makes a copy, even on the same drive. Files from the C64U Explorer are downloaded
+when you drop them. Files inside a disk image can be dragged out too, to Windows, to a folder in the same
+tree, or to another disk image.
+
+## Copy and paste
+
+**Copy** (Ctrl+C) and **Paste** (Ctrl+V) work between the Folder Explorer, the C64U Explorer and Windows
+File Explorer, in any direction, for files and whole folders. Select a file or folder to copy it, then
+select where it should go: a folder, or any file in it. Pasting into the folder something came from makes
+a second copy, such as `game - Copy.prg`.
+
+Paste onto a `.d64` or `.d81` disk image, or a program inside one, to add the files to that image. A copied
+disk image goes next to it instead, since one can't be stored inside another.
+
+You can copy a file out of a disk image in the same way. Outside the image, a program's name gets `.prg` added,
+and other files get `.seq` unless their name already has an extension.
+
+- Files copied from the C64U Explorer are downloaded when you paste them, so stay connected, and keep
+  READYCode open, until then.
+- **Cut** moves files on your PC. Pasting them on the C64 Ultimate, or into a disk image, copies them and
+  leaves the originals.
+
+## Following and cancelling a copy
+
+While files are copied, a window shows the current file, how many are done and how far along the copy is.
+The status bar shows the same. Choose **Cancel** to stop: files already copied stay, and the one in
+progress is removed. If it was replacing a file on the C64 Ultimate, the old version is lost too.
+
+If a file already exists, READYCode asks whether to **Replace** or **Skip** it, and can do the same for
+the rest. Folders with the same name are merged. If something can't be copied, the rest carry on, and
+you see a list of what failed at the end.
+
+Windows runs the copy itself when you take files from the Folder Explorer to Windows File Explorer, so
+its own progress window appears instead. It also asks its own question about existing files.
 
 ## Comparing files
 

@@ -64,6 +64,14 @@ public static class FileClassifier
     public static bool IsDiskImageKind(this C64UFileKind kind) => kind is C64UFileKind.D64 or C64UFileKind.D81;
 
     /// <summary>
+    /// Gets whether a file is a disk image in a format READYCode can't look inside or add files to,
+    /// such as .d71 or .g64.
+    /// </summary>
+    /// <param name="name">The file's name or path.</param>
+    public static bool IsUnsupportedDiskImage(string name)
+        => Path.GetExtension(name).ToLowerInvariant() is ".d71" or ".d80" or ".d82" or ".g64" or ".g71" or ".dnp";
+
+    /// <summary>
     /// Gets whether this kind can be opened for viewing/editing in some form - as text
     /// (Bas/Asm), detokenized BASIC (Prg), or a raw hex byte grid (Ml, and any other
     /// unrecognized file, since hex viewing works for arbitrary bytes). Distinct from a file

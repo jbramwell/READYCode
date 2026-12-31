@@ -583,6 +583,7 @@ public partial class MainWindow : Window
         // Leave full screen first so the window bounds/maximized state and the open panels saved
         // below are the user's normal layout, not the temporary full screen one.
         ExitFullScreen();
+        _virtualClipboard?.RemoveFromClipboard();
 
         var activeLeftPanel = LeftPanelToggles.FirstOrDefault(t => t.Toggle.IsChecked == true);
         ViewModel.Settings.IsLeftPanelOpen = activeLeftPanel.SettingsKey != null;

@@ -115,5 +115,17 @@ public class FileClassifierTests
         Assert.Equal(expected, kind.IsOpenableKind());
     }
 
+    [Theory]
+    [InlineData("game.d71", true)]
+    [InlineData("/Usb0/GAME.G64", true)]
+    [InlineData("game.d64", false)]
+    [InlineData("game.d81", false)]
+    [InlineData("game.prg", false)]
+    [InlineData("d71", false)]
+    public void IsUnsupportedDiskImage_OnlyMatchesOtherFormats(string name, bool expected)
+    {
+        Assert.Equal(expected, FileClassifier.IsUnsupportedDiskImage(name));
+    }
+
     #endregion
 }

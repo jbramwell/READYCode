@@ -245,6 +245,21 @@ public class DiskImageTests
 
     [Theory]
     [MemberData(nameof(BothFormats))]
+    public void SequentialEntry_StaysSequentialWhenReplaced(DiskGeometry geometry)
+    {
+        var disk = new DiskImage(geometry);
+        byte[] text = [59, 32, 104, 105];
+        var image = disk.AddEntry(disk.CreateBlankImage("DISK"), "MUSIC.ASM", C64UFileKind.Other, text, isSequential: true);
+        var entry = Assert.Single(disk.ReadDirectory(image));
+        Assert.Equal(("MUSIC.ASM", C64UFileKind.Asm), (entry.Name, entry.Kind));
+        Assert.Equal(text, entry.Content);
+
+        image = disk.ReplaceEntry(image, "MUSIC.ASM", [1, 2]);
+        Assert.Equal(C64UFileKind.Other, Assert.Single(disk.ReadDirectory(image)).Kind);
+    }
+
+    [Theory]
+    [MemberData(nameof(BothFormats))]
     public void ReplaceEntry_MissingName_Throws(DiskGeometry geometry)
     {
         var disk = new DiskImage(geometry);

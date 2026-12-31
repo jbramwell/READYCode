@@ -141,6 +141,9 @@ public class C64UFileItem : INotifyPropertyChanged
 
     #region Public Properties
 
+    // Real names in a disk image are all capitals, so this can't be one.
+    private const string EmptyDiskName = "(empty disk)";
+
     /// <summary>
     /// Gets the file or folder's display name.
     /// </summary>
@@ -229,6 +232,11 @@ public class C64UFileItem : INotifyPropertyChanged
     /// FTP file - it has no <see cref="FullPath"/> and its content is already in memory.
     /// </summary>
     public bool IsVirtual => Content != null;
+
+    /// <summary>
+    /// Gets whether this is only the "(empty disk)" note shown inside a disk image with no files.
+    /// </summary>
+    public bool IsEmptyDiskNote => IsVirtual && Name == EmptyDiskName;
 
     /// <summary>
     /// Gets the full remote path of the disk image this file was read from, for a "virtual"
@@ -330,7 +338,7 @@ public class C64UFileItem : INotifyPropertyChanged
                 // Never leave Children empty after a successful load - see FileTreeItem's
                 // equivalent comment for why an empty disk needs this.
                 if (Children.Count == 0)
-                    Children.Add(new C64UFileItem("(empty disk)", [], C64UFileKind.Other, FullPath));
+                    Children.Add(new C64UFileItem(EmptyDiskName, [], C64UFileKind.Other, FullPath));
             }
             else
             {

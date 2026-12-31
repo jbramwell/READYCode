@@ -15,6 +15,7 @@ using ReadyCode.Diff;
 using ReadyCode.IO;
 using ReadyCode.Models;
 using ReadyCode.Tokenizer;
+using ReadyCode.Transfer;
 
 namespace ReadyCode.Views;
 
@@ -45,9 +46,7 @@ public partial class MainWindow
     {
         _dragStartPoint = e.GetPosition(null);
         var item = (e.OriginalSource as FrameworkElement)?.DataContext as FileTreeItem;
-        // Virtual entries (found inside a mounted .d64) have no real path on disk, so they
-        // can't be dragged/moved like a real file.
-        _dragItem = item?.IsVirtual == true ? null : item;
+        _dragItem = item?.IsEmptyDiskNote == true ? null : item;
     }
 
     private FileTreeItem? FindItemByPath(string path)
@@ -95,7 +94,7 @@ public partial class MainWindow
             item.CollapseAll();
     }
 
-    private void FileTree_PreviewKeyDown(object sender, KeyEventArgs e)
+    private async void FileTree_PreviewKeyDown(object sender, KeyEventArgs e)
     {
         if (FileTree.SelectedItem is not FileTreeItem item || item.IsRenaming) return;
 
@@ -107,6 +106,16 @@ public partial class MainWindow
             {
                 _ = OpenLocalVirtualFileInEditor(item);
                 e.Handled = true;
+            }
+            else if (e.Key == Key.C && Keyboard.Modifiers == ModifierKeys.Control)
+            {
+                CopyLocalDiskFileToClipboard(item);
+                e.Handled = true;
+            }
+            else if (e.Key == Key.V && Keyboard.Modifiers == ModifierKeys.Control)
+            {
+                e.Handled = true;
+                await PasteOntoLocalItemAsync(item);
             }
             return;
         }
@@ -133,8 +142,8 @@ public partial class MainWindow
         }
         else if (e.Key == Key.V && Keyboard.Modifiers == ModifierKeys.Control)
         {
-            PasteToFolder(item.IsFolder ? item.FullPath : Path.GetDirectoryName(item.FullPath) ?? item.FullPath);
             e.Handled = true;
+            await PasteOntoLocalItemAsync(item);
         }
     }
 
@@ -234,10 +243,9 @@ public partial class MainWindow
         var delta = e.GetPosition(null) - _dragStartPoint;
         if (Math.Abs(delta.X) < SystemParameters.MinimumHorizontalDragDistance &&
             Math.Abs(delta.Y) < SystemParameters.MinimumVerticalDragDistance) return;
-        // Move onto a folder, Copy onto a disk image (see FileTreeItem_DragOver) - both must be
-        // allowed here, or WPF silently rejects whichever one a DragOver handler tries to request
-        // that isn't in this set, showing the "no drop" cursor no matter what Effects is set to.
-        DragDrop.DoDragDrop((DependencyObject)sender, _dragItem, DragDropEffects.Move | DragDropEffects.Copy);
+        // A file inside a disk image has no path of its own to give to Windows.
+        if (_dragItem.IsVirtual) DragVirtual(DescribeDiskFile(_dragItem));
+        else DragLocalItem((UIElement)sender, _dragItem);
     }
 
     // A folder target moves the dragged item in; a disk-image target embeds a copy of it as a
@@ -259,12 +267,15 @@ public partial class MainWindow
             _currentDropTarget = target;
             target!.IsDropTarget = true;
         }
-        e.Effects = target!.Kind.IsDiskImageKind() ? DragDropEffects.Copy : DragDropEffects.Move;
+        // The drag only offers Copy (see DragLocalItem), so a move is shown by the pointer instead.
+        _isTreeDropMove = target!.IsFolder && !_dragItem.IsVirtual;
+        e.Effects = DragDropEffects.Copy;
         e.Handled = true;
     }
 
     private void FileTreeItem_DragLeave(object sender, DragEventArgs e)
     {
+        _isTreeDropMove = false;
         var target = (sender as TreeViewItem)?.DataContext as FileTreeItem;
         if (target != null && ReferenceEquals(_currentDropTarget, target))
         {
@@ -283,9 +294,18 @@ public partial class MainWindow
             _dragItem = null; e.Handled = true; return;
         }
 
+        if (_dragItem.IsVirtual)
+        {
+            var file = DescribeDiskFile(_dragItem);
+            _dragItem = null;
+            e.Handled = true;
+            _ = target!.IsFolder ? CopyVirtualToLocalFolderAsync(file, target.FullPath) : AddVirtualToLocalDiskImageAsync(file, target);
+            return;
+        }
+
         if (target!.Kind.IsDiskImageKind())
         {
-            AddFileToLocalDiskImage(_dragItem.FullPath, target);
+            AddFilesToLocalDiskImage([_dragItem.FullPath], target);
             _dragItem = null;
             e.Handled = true;
             return;
@@ -329,12 +349,14 @@ public partial class MainWindow
         }
         ExplorerHeaderBorder.Background = new System.Windows.Media.SolidColorBrush(
             (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#FFF3CD"));
-        e.Effects = DragDropEffects.Move;
+        _isTreeDropMove = !_dragItem.IsVirtual;
+        e.Effects = DragDropEffects.Copy;
         e.Handled = true;
     }
 
     private void RootHeader_DragLeave(object sender, DragEventArgs e)
     {
+        _isTreeDropMove = false;
         ExplorerHeaderBorder.Background = new System.Windows.Media.SolidColorBrush(
             (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#E8E8E8"));
     }
@@ -351,6 +373,14 @@ public partial class MainWindow
         if (string.Equals(Path.GetDirectoryName(_dragItem.FullPath), rootPath, StringComparison.OrdinalIgnoreCase))
         {
             _dragItem = null; e.Handled = true; return;
+        }
+        if (_dragItem.IsVirtual)
+        {
+            var file = DescribeDiskFile(_dragItem);
+            _dragItem = null;
+            e.Handled = true;
+            _ = CopyVirtualToLocalFolderAsync(file, rootPath);
+            return;
         }
         string itemName    = Path.GetFileName(_dragItem.FullPath);
         string destination = Path.Combine(rootPath, itemName);
@@ -379,15 +409,20 @@ public partial class MainWindow
         e.Handled = true;
     }
 
-    private void RootContextPaste_Click(object sender, RoutedEventArgs e)
+    private async void RootContextPaste_Click(object sender, RoutedEventArgs e)
     {
         string? rootPath = ViewModel.Project.RootPath;
         if (!string.IsNullOrEmpty(rootPath))
-            PasteToFolder(rootPath);
+            await PasteToFolderAsync(rootPath);
     }
 
-    private void PasteToFolder(string targetFolderPath)
+    private async Task PasteToFolderAsync(string targetFolderPath)
     {
+        if (HasVirtualClipboard())
+        {
+            await CopyVirtualToLocalFolderAsync(_virtualClipboardEntry!, targetFolderPath);
+            return;
+        }
         if (!Clipboard.ContainsFileDropList()) return;
         var files = Clipboard.GetFileDropList();
         if (files.Count == 0) return;
@@ -396,7 +431,14 @@ public partial class MainWindow
         if (Clipboard.GetData("Preferred DropEffect") is System.IO.MemoryStream ms)
             isCut = ms.ReadByte() == 2;
 
-        bool anyMoved = false;
+        if (isCut) MoveIntoFolder(files, targetFolderPath);
+        else       await CopyToLocalFolderAsync(DescribeLocal(files.Cast<string?>()), targetFolderPath);
+    }
+
+    // Pastes files that were cut. Windows only renames them, so there's no progress to show.
+    private void MoveIntoFolder(StringCollection files, string targetFolderPath)
+    {
+        int moved = 0;
         foreach (string? sourcePath in files)
         {
             if (string.IsNullOrEmpty(sourcePath)) continue;
@@ -411,36 +453,20 @@ public partial class MainWindow
             }
             try
             {
-                if (isCut)
-                {
-                    if (isFolder) Directory.Move(sourcePath, destination);
-                    else          File.Move(sourcePath, destination);
-                    UpdateCurrentFilePathAfterMove(sourcePath, destination);
-                }
-                else
-                {
-                    if (isFolder) CopyDirectoryRecursive(sourcePath, destination);
-                    else          File.Copy(sourcePath, destination);
-                }
-                anyMoved = true;
+                if (isFolder) Directory.Move(sourcePath, destination);
+                else          File.Move(sourcePath, destination);
+                UpdateCurrentFilePathAfterMove(sourcePath, destination);
+                moved++;
             }
             catch (Exception ex)
             {
                 MessageBox.Show($"Could not paste \"{itemName}\":\n{ex.Message}", "Paste Failed", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
-        if (!anyMoved) return;
-        if (isCut) Clipboard.Clear();
+        if (moved == 0) return;
+        Clipboard.Clear();
         ViewModel.RefreshRootItems();
-    }
-
-    private static void CopyDirectoryRecursive(string sourceDir, string destDir)
-    {
-        Directory.CreateDirectory(destDir);
-        foreach (string file in Directory.GetFiles(sourceDir))
-            File.Copy(file, Path.Combine(destDir, Path.GetFileName(file)));
-        foreach (string dir in Directory.GetDirectories(sourceDir))
-            CopyDirectoryRecursive(dir, Path.Combine(destDir, Path.GetFileName(dir)));
+        ViewModel.SetStatus($"{moved:N0} item(s) moved to {DescribeFolder(targetFolderPath)}.");
     }
 
     private void UpdateCurrentFilePathAfterMove(string movedFrom, string destination)
@@ -481,6 +507,10 @@ public partial class MainWindow
 
     private static bool IsValidDrop(FileTreeItem source, FileTreeItem target)
     {
+        // A file inside a disk image can be copied to a folder or to a different image.
+        if (source.IsVirtual)
+            return target.IsFolder || (target.Kind.IsDiskImageKind() && !string.Equals(source.SourcePath, target.FullPath, StringComparison.OrdinalIgnoreCase));
+
         // A disk image can only gain a new entry (a single file, not a folder full of them, and
         // not another disk image, which the real C64 format has no way to nest) - the
         // move-related checks below (same-parent/self-nesting) are meaningless for this target
@@ -509,14 +539,14 @@ public partial class MainWindow
         Clipboard.SetDataObject(data, true);
     }
 
-    // Shared by the root/folder/file Explorer context menus: only enable "Paste" when the
+    // Shared by the context menus in both trees: only enable "Paste" when the
     // clipboard actually holds a cut/copied file or folder.
     private void PasteContextMenu_Opened(object sender, RoutedEventArgs e)
     {
         var menu = (ContextMenu)sender;
         var pasteItem = menu.Items.OfType<MenuItem>().FirstOrDefault(m => Equals(m.Header, "Paste"));
         if (pasteItem != null)
-            pasteItem.IsEnabled = Clipboard.ContainsFileDropList();
+            pasteItem.IsEnabled = CanPasteFiles();
 
         UpdateCompareMenuItems(menu, (menu.PlacementTarget as TreeViewItem)?.DataContext);
     }
@@ -570,10 +600,10 @@ public partial class MainWindow
         SetClipboardFile(item.FullPath, cut: false);
     }
 
-    private void FolderContextPaste_Click(object sender, RoutedEventArgs e)
+    private async void FolderContextPaste_Click(object sender, RoutedEventArgs e)
     {
         var item = GetContextItem(sender);
-        if (item != null) PasteToFolder(item.FullPath);
+        if (item != null) await PasteToFolderAsync(item.FullPath);
     }
 
     private void FolderContextRename_Click(object sender, RoutedEventArgs e)
@@ -643,12 +673,11 @@ public partial class MainWindow
         SetClipboardFile(item.FullPath, cut: false);
     }
 
-    private void FileContextPaste_Click(object sender, RoutedEventArgs e)
+    private async void FileContextPaste_Click(object sender, RoutedEventArgs e)
     {
         var item = GetContextItem(sender);
         if (item == null) return;
-        string? parent = Path.GetDirectoryName(item.FullPath);
-        if (!string.IsNullOrEmpty(parent)) PasteToFolder(parent);
+        await PasteOntoLocalItemAsync(item);
     }
 
     private void FileContextCopyPath_Click(object sender, RoutedEventArgs e)
@@ -773,9 +802,8 @@ public partial class MainWindow
         }
     }
 
-    // "Add File..." on a .d64/.d81 node itself - lets the user pick a local .prg (embedded as-is,
-    // since a .prg file's bytes already are the on-disk PRG format, load address included) or
-    // .bas (tokenized first via the same converter SaveFile uses) to add into the image.
+    // "Add File..." on a .d64/.d81 node itself - lets the user pick a file on this PC to add to the
+    // image. BuildDiskImageEntry decides how each kind is stored.
     private void LocalDiskImageContextAddFile_Click(object sender, RoutedEventArgs e)
     {
         var item = GetContextItem(sender);
@@ -788,75 +816,104 @@ public partial class MainWindow
         };
         if (dialog.ShowDialog() != true) return;
 
-        AddFileToLocalDiskImage(dialog.FileName, item);
+        AddFilesToLocalDiskImage([dialog.FileName], item);
     }
 
-    // Builds prgData from a local file path (mirroring TryBuildDiskEntryPrgDataFromBytes, see
-    // there) and adds it to a local disk image's bytes on disk - the shared core behind both
-    // "Add File to Disk Image" and dragging a file onto a disk image row.
-    private void AddFileToLocalDiskImage(string sourcePath, FileTreeItem diskImageItem)
+    private void LocalDiskImageContextAssembleAndAdd_Click(object sender, RoutedEventArgs e)
     {
-        var sourceKind = FileClassifier.Classify(sourcePath, isFolder: false);
-        if (!TryBuildDiskEntryPrgDataFromBytes(File.ReadAllBytes(sourcePath), sourceKind, out byte[]? prgData, sourcePath))
-            return;
+        if (GetContextItem(sender) is not { } item || PickAndAssembleForDiskImage() is not { } program) return;
+        ReportAddedToDiskImage(AddFileToLocalDiskImage(program, item) ? 1 : 0, 1, item.Name);
+    }
 
+    // A file on its way into a disk image, from this PC or the C64 Ultimate. DiskFile is set if it's
+    // already in the form to store: it comes from another disk image, or was just assembled.
+    private sealed record DiskImageSource(string Name, byte[] Bytes, DiskFile? DiskFile = null)
+    {
+        public static DiskImageSource FromLocalFile(string path) => new(Path.GetFileName(path), File.ReadAllBytes(path));
+    }
+
+    // A file ready to store in a disk image.
+    private sealed record DiskImageEntry(string Name, byte[] Data, bool IsSequential = false)
+    {
+        // Adds this to the image's bytes, and returns the new ones.
+        public byte[] AddTo(byte[] diskBytes, string diskImagePath)
+        {
+            var entryKind = FileClassifier.Classify(Name + ".prg", isFolder: false, () => Data);
+            var diskKind = FileClassifier.Classify(diskImagePath, isFolder: false);
+            return DiskImage.ForKind(diskKind).AddEntry(diskBytes, Name, entryKind, Data, IsSequential);
+        }
+    }
+
+    // Adds a file to a disk image on this PC. Returns whether it was added.
+    private bool AddFileToLocalDiskImage(DiskImageSource source, FileTreeItem diskImageItem)
+    {
         try
         {
-            string entryName = Path.GetFileNameWithoutExtension(sourcePath);
-            var entryKind = FileClassifier.Classify(entryName + ".prg", isFolder: false, () => prgData!);
-
-            byte[] diskBytes = File.ReadAllBytes(diskImageItem.FullPath);
-            var diskKind = FileClassifier.Classify(diskImageItem.FullPath, isFolder: false);
-            byte[] updated = DiskImage.ForKind(diskKind).AddEntry(diskBytes, entryName, entryKind, prgData!);
+            var entry = BuildDiskImageEntry(source);
+            byte[] updated = entry.AddTo(File.ReadAllBytes(diskImageItem.FullPath), diskImageItem.FullPath);
             AtomicFile.WriteAllBytes(diskImageItem.FullPath, updated);
 
             RefreshDiskImageNode(diskImageItem.FullPath);
+            return true;
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"Could not add file to disk image:\n{ex.Message}", "Error",
-                MessageBoxButton.OK, MessageBoxImage.Error);
+            ShowDiskImageError(ex);
+            return false;
         }
     }
 
-    // Builds ready-to-add-to-disk .prg bytes for "Add File to Disk Image" from a local file path:
-    // tokenizes .bas source, assembles .asm/.s source fresh, or passes an already-tokenized
-    // .prg/.ml file through unchanged - see TryBuildDiskEntryPrgDataFromBytes for the shared core
-    // (used directly when the source lives on the C64U rather than the local disk).
-    private bool TryBuildDiskEntryPrgData(string sourcePath, out byte[]? prgData)
+    private static void ShowDiskImageError(Exception ex)
+        => MessageBox.Show($"Could not add file to disk image:\n{ex.Message}", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+
+    // Works out how to store a file in a disk image. A .bas file becomes a program, assembly source
+    // stays as text in a SEQ file (AssembleForDiskImage adds the program), and anything else goes in as it is.
+    private static DiskImageEntry BuildDiskImageEntry(DiskImageSource source)
     {
-        var kind = FileClassifier.Classify(sourcePath, isFolder: false);
-        return TryBuildDiskEntryPrgDataFromBytes(File.ReadAllBytes(sourcePath), kind, out prgData, sourcePath);
+        if (source.DiskFile is { } file) return new DiskImageEntry(file.Name, file.Contents, file.IsSequential);
+
+        string name = Path.GetFileNameWithoutExtension(source.Name);
+        var kind = FileClassifier.Classify(source.Name, isFolder: false);
+        if (kind == C64UFileKind.Bas) return new DiskImageEntry(name, new PrgConverter().ConvertToPrg(DecodeSourceText(source.Bytes)));
+        if (kind != C64UFileKind.Asm) return new DiskImageEntry(name, source.Bytes);
+
+        // Disk names stop at 16 characters. Keeping the extension is what marks it as source.
+        const int maxDiskNameLength = 16;
+        string extension = Path.GetExtension(source.Name);
+        if (name.Length + extension.Length > maxDiskNameLength) name = name[..(maxDiskNameLength - extension.Length)];
+        return new DiskImageEntry(name + extension, source.Bytes, IsSequential: true);
     }
 
-    // Builds ready-to-add-to-disk .prg bytes from raw source bytes: assembles .asm/.s source
-    // fresh (mirroring LoadOrRunFileAsync - a real C64 can't do anything useful with raw assembly
-    // text sitting on a disk), tokenizes .bas source, or passes an already-tokenized .prg/.ml
-    // file through unchanged. On an assembly failure, shows the same "Assembly Errors" dialog the
-    // Load/Run commands do and returns false so the caller aborts without touching the disk image.
-    // sourcePath is as for LoadOrRunFileAsync.
-    private bool TryBuildDiskEntryPrgDataFromBytes(byte[] sourceBytes, C64UFileKind sourceKind, out byte[]? prgData, string? sourcePath = null)
+    // Asks for an assembly file and assembles it, ready to add to a disk image as a program.
+    // Returns null if the user cancels or it can't be assembled.
+    private DiskImageSource? PickAndAssembleForDiskImage()
     {
-        if (sourceKind == C64UFileKind.Asm)
+        var dialog = new OpenFileDialog
         {
-            var result = ViewModel.AssembleSource(DecodeSourceText(sourceBytes), sourcePath);
-            if (!result.Success)
-            {
-                MessageBox.Show(
-                    string.Join(Environment.NewLine, result.Errors.Select(err => err.Describe())),
-                    "Assembly Errors", MessageBoxButton.OK, MessageBoxImage.Error);
-                prgData = null;
-                return false;
-            }
+            Filter = "6502 Assembly (*.asm;*.s)|*.asm;*.s|All Files (*.*)|*.*",
+            Title = "Assemble and Add to Disk Image"
+        };
+        return dialog.ShowDialog() == true ? AssembleForDiskImage(dialog.FileName) : null;
+    }
 
-            prgData = result.PrgBytes;
-            return true;
+    private DiskImageSource? AssembleForDiskImage(string path)
+    {
+        if (TryReadForDiskImage(path) is not { } source) return null;
+
+        var result = ViewModel.AssembleSource(DecodeSourceText(source.Bytes), path);
+        if (result.Success)
+        {
+            var program = new DiskFile(Path.GetFileNameWithoutExtension(path), result.PrgBytes!, IsSequential: false);
+            return new DiskImageSource(source.Name, program.Contents, program);
         }
 
-        prgData = sourceKind == C64UFileKind.Bas
-            ? new PrgConverter().ConvertToPrg(DecodeSourceText(sourceBytes))
-            : sourceBytes;
-        return true;
+        const int maxShown = 5;
+        string errors = string.Join("\n", result.Errors.Take(maxShown).Select(err => err.Describe()));
+        if (result.Errors.Count > maxShown) errors += $"\n...and {result.Errors.Count - maxShown:N0} more.";
+        MessageBox.Show($"\"{source.Name}\" can't be assembled, so nothing was added. If it's part of a larger program, " +
+            $"choose that program's main file instead.\n\n{errors}",
+            "Assembly Errors", MessageBoxButton.OK, MessageBoxImage.Warning);
+        return null;
     }
 
     // Reloads a disk image node's virtual children after its bytes were rewritten (add/delete/
@@ -866,15 +923,6 @@ public partial class MainWindow
     #endregion
 
     #region Compare
-
-    // Wired to every comparable-kind context menu that doesn't already have an Opened handler
-    // for something else (PasteContextMenu_Opened covers the local top-level file menus, which
-    // also need the Paste-enablement check above).
-    private void CompareContextMenu_Opened(object sender, RoutedEventArgs e)
-    {
-        var menu = (ContextMenu)sender;
-        UpdateCompareMenuItems(menu, (menu.PlacementTarget as TreeViewItem)?.DataContext);
-    }
 
     // Shows/hides and enables/disables "Compare file" based on whether a file is pending
     // ("Select file for comparison") and, if so, whether the clicked item is itself a

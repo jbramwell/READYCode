@@ -691,168 +691,137 @@ public partial class MainWindow
 
     #region Drag and Drop from Windows
 
-    // Dropping files from Explorer is only allowed when every dropped file is a .prg - the
-    // drop is rejected as a whole (no partial-open) if any other file type is included.
-    // Dropping from Windows Explorer while hovering a folder or disk-image row in either tree
-    // copies/uploads/embeds into it (any file type - see Window_PreviewDrop); hovering anything
-    // else falls back to the original behavior of opening every dropped file as a new tab, only
-    // when all of them are .prg (mixed selections are rejected wholesale, no partial-open).
+    // Files dropped from Windows on either tree are copied into the folder under the mouse, or added
+    // to the disk image there. Anywhere else, they open as new tabs, but only if every one is a .prg.
     private void Window_PreviewDragOver(object sender, DragEventArgs e)
     {
-        if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return;
+        if (_isTreeDrag || !e.Data.GetDataPresent(DataFormats.FileDrop)) return;
 
         e.Handled = true;
-        if (FindOsDropTarget(e) != null)
+        object? target = FindOsDropTarget(e);
+        bool canOpen = target == null && IsAllPrgFileDrop(e, out _);
+        e.Effects = target is RefusedDrop || (target == null && !canOpen) ? DragDropEffects.None : DragDropEffects.Copy;
+        ShowDropHint(target switch
         {
-            e.Effects = DragDropEffects.Copy;
-            return;
-        }
+            RefusedDrop refused => refused.Reason,
+            string localFolder => $"Drop to copy to {DescribeFolder(localFolder)}.",
+            FileTreeItem localDiskImage => $"Drop to add to the disk image \"{localDiskImage.Name}\".",
+            C64UFileItem { IsFolder: true } c64uFolder => $"Drop to copy to \"{c64uFolder.FullPath}\" on {_c64uPlaceName}.",
+            C64UFileItem c64uDiskImage => $"Drop to add to the disk image \"{c64uDiskImage.Name}\" on {_c64uPlaceName}.",
+            _ => canOpen ? "Drop to open in a new tab." : null,
+        });
+    }
 
+    // Raised when the drag leaves the window, but also as it moves from one part to another. In that
+    // case the next DragOver puts everything straight back.
+    private void Window_PreviewDragLeave(object sender, DragEventArgs e)
+    {
+        if (_isTreeDrag || !e.Data.GetDataPresent(DataFormats.FileDrop)) return;
         ClearOsDropHighlight();
-        e.Effects = IsAllPrgFileDrop(e, out _) ? DragDropEffects.Copy : DragDropEffects.None;
+        ShowDropHint(null);
+    }
+
+    // Says in the status bar where files being dragged in from Windows would go.
+    private void ShowDropHint(string? hint)
+    {
+        if (hint == _dropHint) return;
+        if (hint != null) ViewModel.SetStatus(hint);
+        else if (ViewModel.StatusMessage == _dropHint) ViewModel.SetStatus("Ready");
+        _dropHint = hint;
     }
 
     private async void Window_PreviewDrop(object sender, DragEventArgs e)
     {
-        if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return;
+        if (_isTreeDrag || !e.Data.GetDataPresent(DataFormats.FileDrop)) return;
 
         e.Handled = true;
         var paths = (string[])e.Data.GetData(DataFormats.FileDrop)!;
         object? target = FindOsDropTarget(e);
         ClearOsDropHighlight();
+        ShowDropHint(null);
+        if (target is RefusedDrop) { e.Effects = DragDropEffects.None; return; }
+        e.Effects = target != null || IsAllPrgFileDrop(e, out _) ? DragDropEffects.Copy : DragDropEffects.None;
+
+        // Let Windows finish the drop first. File Explorer is frozen until this returns, and a
+        // question about replacing a file could take a while to answer.
+        await Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
 
         switch (target)
         {
-            case FileTreeItem localFolder when localFolder.IsFolder:
-                CopyFilesIntoLocalFolder(paths, localFolder);
+            case string localFolder:
+                await CopyToLocalFolderAsync(DescribeLocal(paths), localFolder);
                 return;
-            case FileTreeItem localDiskImage when localDiskImage.Kind.IsDiskImageKind():
-                foreach (string path in paths)
-                {
-                    if (RejectFolderForDiskImage(path)) continue;
-                    AddFileToLocalDiskImage(path, localDiskImage);
-                }
+            case FileTreeItem localDiskImage:
+                AddFilesToLocalDiskImage(paths, localDiskImage);
                 return;
-            case C64UFileItem c64uFolder when c64uFolder.IsFolder:
-                await UploadFilesToC64UFolderAsync(paths, c64uFolder.FullPath);
+            case C64UFileItem { IsFolder: true } c64uFolder:
+                await UploadToC64UFolderAsync(DescribeLocal(paths), c64uFolder.FullPath);
                 return;
-            case C64UFileItem c64uDiskImage when c64uDiskImage.Kind.IsDiskImageKind():
-                foreach (string path in paths)
-                {
-                    if (RejectFolderForDiskImage(path)) continue;
-                    await AddFileToC64UDiskImageAsync(path, c64uDiskImage);
-                }
+            case C64UFileItem c64uDiskImage:
+                await AddFilesToC64UDiskImageAsync(paths, c64uDiskImage);
                 return;
         }
 
-        if (!IsAllPrgFileDrop(e, out _)) return;
+        if (paths.Length == 0 || !paths.All(IsPrg)) return;
         foreach (string path in paths)
             OpenFileByPath(path);
-    }
-
-    private static bool RejectFolderForDiskImage(string path)
-    {
-        if (!Directory.Exists(path)) return false;
-        MessageBox.Show($"\"{Path.GetFileName(path)}\" is a folder and can't be added to a disk image.",
-            "Add File Failed", MessageBoxButton.OK, MessageBoxImage.Warning);
-        return true;
     }
 
     private static bool IsAllPrgFileDrop(DragEventArgs e, out string[] paths)
     {
         paths = (string[])e.Data.GetData(DataFormats.FileDrop)!;
-        return paths.Length > 0 && paths.All(p => p.EndsWith(".prg", StringComparison.OrdinalIgnoreCase));
+        return paths.Length > 0 && paths.All(IsPrg);
     }
 
-    // Copies each dropped file/folder into targetFolder, matching PasteToFolder's copy-mode
-    // collision handling (skip with a warning rather than overwrite).
-    private void CopyFilesIntoLocalFolder(string[] sourcePaths, FileTreeItem targetFolder)
-    {
-        bool anyCopied = false;
-        foreach (string sourcePath in sourcePaths)
-        {
-            string itemName    = Path.GetFileName(sourcePath);
-            string destination = Path.Combine(targetFolder.FullPath, itemName);
-            bool isFolder       = Directory.Exists(sourcePath);
-            if ((isFolder && Directory.Exists(destination)) || (!isFolder && File.Exists(destination)))
-            {
-                MessageBox.Show($"A {(isFolder ? "folder" : "file")} named \"{itemName}\" already exists in \"{targetFolder.Name}\".",
-                    "Copy Failed", MessageBoxButton.OK, MessageBoxImage.Warning);
-                continue;
-            }
-            try
-            {
-                if (isFolder) CopyDirectoryRecursive(sourcePath, destination);
-                else          File.Copy(sourcePath, destination);
-                anyCopied = true;
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"Could not copy \"{itemName}\":\n{ex.Message}", "Copy Failed", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-        }
-        if (!anyCopied) return;
-        targetFolder.RefreshChildren();
-        targetFolder.IsExpanded = true;
-    }
+    private static bool IsPrg(string path) => path.EndsWith(".prg", StringComparison.OrdinalIgnoreCase);
 
-    // Uploads each dropped file as-is (no assemble/tokenize - a C64U folder can hold source
-    // files directly, unlike a disk image) into targetDir, mirroring C64UUploadToolbar_Click's
-    // single-file flow. Folders aren't supported (no recursive-FTP-upload capability exists yet).
-    private async Task UploadFilesToC64UFolderAsync(string[] sourcePaths, string targetDir)
-    {
-        if (ViewModel.C64UFtp == null) return;
+    // A place files can't be dropped, and why.
+    private sealed record RefusedDrop(string Reason);
 
-        bool anyUploaded = false;
-        foreach (string sourcePath in sourcePaths)
-        {
-            string itemName = Path.GetFileName(sourcePath);
-            if (Directory.Exists(sourcePath))
-            {
-                MessageBox.Show($"\"{itemName}\" is a folder - uploading folders to the C64 Ultimate isn't supported yet.",
-                    "Upload Failed", MessageBoxButton.OK, MessageBoxImage.Warning);
-                continue;
-            }
-            try
-            {
-                var bytes = File.ReadAllBytes(sourcePath);
-                string remotePath = CombineC64UPath(targetDir, itemName);
-                await ViewModel.C64UFtp.UploadBytesAsync(remotePath, bytes);
-                anyUploaded = true;
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"Could not upload \"{itemName}\":\n{ex.Message}", "Error",
-                    MessageBoxButton.OK, MessageBoxImage.Error);
-            }
-        }
-        if (!anyUploaded) return;
-        await RefreshC64UNode(targetDir);
-        ViewModel.SetStatus($"Uploaded {sourcePaths.Length:N0} file(s) to the C64 Ultimate.");
-    }
-
-    // Finds the folder or disk-image row (in either tree) currently under an OS file drag, if
-    // any, and highlights it the same way an internal tree drag-drop does. Window-level
-    // PreviewDragOver/Drop claim every OS file drop (DataFormats.FileDrop) before the
-    // per-TreeViewItem DragOver/Drop handlers ever see it, so this reimplements the same
-    // hit-testing/highlight bookkeeping here instead of relying on those.
+    // Finds where files dragged in from Windows would go, and highlights it as a drag within a
+    // tree does: a local folder's path, a local disk image, or a C64 Ultimate folder or disk
+    // image. Over a file, that's the folder the file is in, and over a program inside a disk image,
+    // that image. Null means they aren't over a tree.
+    // The window claims every drop from Windows before the rows' own handlers see it, so this
+    // finds the row itself.
     private object? FindOsDropTarget(DragEventArgs e)
     {
-        object? dataContext = FindAncestor<TreeViewItem>(e.OriginalSource as DependencyObject)?.DataContext;
+        var source = e.OriginalSource as DependencyObject;
+        object? row = FindAncestor<TreeViewItem>(source)?.DataContext;
 
-        if (dataContext is FileTreeItem localItem && (localItem.IsFolder || localItem.Kind.IsDiskImageKind()))
+        if (row is FileTreeItem { IsVirtual: true, SourcePath: { } localImage }) row = FindItemByPath(localImage);
+        if (row is C64UFileItem { IsVirtual: true, SourcePath: { } remoteImage }) row = FindC64UItemByPath(remoteImage);
+
+        // Someone dropping onto a disk image means to put the files inside it, so copying them
+        // next to it instead would be a surprise.
+        string? name = (row as FileTreeItem)?.Name ?? (row as C64UFileItem)?.Name;
+        bool isFolder = row is FileTreeItem { IsFolder: true } or C64UFileItem { IsFolder: true };
+        if (name != null && !isFolder && FileClassifier.IsUnsupportedDiskImage(name))
         {
-            SetOsDropHighlight(localItem);
-            return localItem;
+            ClearOsDropHighlight();
+            return new RefusedDrop(ExplainUnsupportedDiskImage(name));
         }
-        if (dataContext is C64UFileItem c64uItem && !c64uItem.IsVirtual && (c64uItem.IsFolder || c64uItem.Kind.IsDiskImageKind()))
+
+        if (row is FileTreeItem { IsVirtual: false, IsNew: false } local)
         {
-            SetOsDropHighlight(c64uItem);
-            return c64uItem;
+            if (local.Kind.IsDiskImageKind()) { SetOsDropHighlight(local); return local; }
+            string folder = local.IsFolder ? local.FullPath : Path.GetDirectoryName(local.FullPath)!;
+            if ((local.IsFolder ? local : FindItemByPath(folder)) is { } folderRow) SetOsDropHighlight(folderRow);
+            else ClearOsDropHighlight();
+            return folder;
+        }
+        if (row is C64UFileItem { IsVirtual: false, IsNew: false } remote)
+        {
+            var target = remote.IsFolder || remote.Kind.IsDiskImageKind() ? remote : FindC64UParentFolder(remote);
+            if (target == null) { ClearOsDropHighlight(); return null; }
+            SetOsDropHighlight(target);
+            return target;
         }
 
         ClearOsDropHighlight();
-        return null;
+        // The space below the rows, and the heading above them, stand for the open folder itself.
+        bool isOverExplorer = row == null && source is System.Windows.Media.Visual visual && ExplorerPanel.IsAncestorOf(visual);
+        return isOverExplorer && !string.IsNullOrEmpty(ViewModel.Project.RootPath) ? ViewModel.Project.RootPath : null;
     }
 
     private void SetOsDropHighlight(FileTreeItem target)

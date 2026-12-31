@@ -1,0 +1,59 @@
+<Window x:Class="ReadyCode.Views.CopyProgressWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        WindowStyle="ThreeDBorderWindow"
+        Title="Copying"
+        AllowsTransparency="False"
+        Background="Transparent"
+        Width="460" SizeToContent="Height"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner"
+        ShowActivated="False"
+        ShowInTaskbar="False">
+
+    <Border Background="{DynamicResource ThemeSettingsContentBg}"
+            BorderBrush="{DynamicResource ThemeSettingsDivider}"
+            BorderThickness="1"
+            CornerRadius="4">
+        <StackPanel Margin="16,14,16,16">
+
+            <TextBlock x:Name="RouteText"
+                       FontSize="12"
+                       TextWrapping="Wrap"
+                       Foreground="{DynamicResource ThemeSettingsLabelFg}"/>
+
+            <TextBlock x:Name="PercentText"
+                       FontSize="18"
+                       Margin="0,6,0,8"
+                       Text="Getting ready…"
+                       Foreground="{DynamicResource ThemeSettingsLabelFg}"/>
+
+            <ProgressBar x:Name="Bar"
+                         AutomationProperties.Name="Copy progress"
+                         Height="14"
+                         IsIndeterminate="True"
+                         BorderThickness="0"
+                         Background="{DynamicResource ThemeSettingsInputBg}"
+                         Foreground="{DynamicResource ThemeSettingsAccent}"/>
+
+            <TextBlock x:Name="NameText"
+                       FontSize="12"
+                       Margin="0,10,0,0"
+                       TextTrimming="CharacterEllipsis"
+                       Foreground="{DynamicResource ThemeSettingsDescFg}"/>
+            <TextBlock x:Name="ItemsText"
+                       FontSize="12"
+                       Margin="0,4,0,14"
+                       Foreground="{DynamicResource ThemeSettingsDescFg}"/>
+
+            <Button x:Name="CancelButton"
+                    Style="{StaticResource DialogButtonStyle}"
+                    Content="Cancel" Width="90"
+                    HorizontalAlignment="Right"
+                    IsCancel="True"
+                    Click="Cancel_Click"/>
+
+        </StackPanel>
+    </Border>
+
+</Window>

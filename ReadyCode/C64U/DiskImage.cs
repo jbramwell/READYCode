@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using System.IO;
+using System.Text;
 using ReadyCode.Models;
 using ReadyCode.Tokenizer;
 
@@ -111,7 +112,8 @@ public class DiskImage
                 entries.Add(new D64Entry
                 {
                     Name = name,
-                    Kind = isBasic ? C64UFileKind.Prg : isPrgType ? C64UFileKind.Ml : C64UFileKind.Other,
+                    Kind = isBasic ? C64UFileKind.Prg : isPrgType ? C64UFileKind.Ml
+                        : IsAssemblySource(name, content) ? C64UFileKind.Asm : C64UFileKind.Other,
                     Content = content,
                 });
             }
@@ -170,9 +172,10 @@ public class DiskImage
     /// <param name="name">The entry's name, as it will appear in the directory (PETSCII-encoded, truncated to 16 characters).</param>
     /// <param name="kind">The entry's kind. Currently always written as a PRG file on disk, matching real CBM DOS (which has no separate BASIC/machine-language file type).</param>
     /// <param name="content">The entry's raw content.</param>
+    /// <param name="isSequential">Whether to store it as a SEQ file, for text and other data, instead of a PRG.</param>
     /// <returns>The updated image's raw bytes; <paramref name="diskImage"/> is left unmodified.</returns>
     /// <exception cref="InvalidOperationException">The disk has no free sectors or directory entries remaining.</exception>
-    public byte[] AddEntry(byte[] diskImage, string name, C64UFileKind kind, byte[] content)
+    public byte[] AddEntry(byte[] diskImage, string name, C64UFileKind kind, byte[] content, bool isSequential = false)
     {
         ValidateImageSize(diskImage);
         var image = (byte[])diskImage.Clone();
@@ -181,7 +184,7 @@ public class DiskImage
         WriteFileChain(image, chain, content);
 
         var slot = FindFreeDirectorySlotOrExtend(image);
-        WriteDirectoryEntry(image, slot, name, chain[0].Track, chain[0].Sector);
+        WriteDirectoryEntry(image, slot, name, chain[0].Track, chain[0].Sector, isSequential);
 
         return image;
     }
@@ -235,7 +238,7 @@ public class DiskImage
 
     /// <summary>
     /// Replaces an entry's content in place: frees its old sector chain and directory slot, then
-    /// adds it back under the same name with the new content.
+    /// adds it back under the same name and file type with the new content.
     /// </summary>
     /// <param name="diskImage">The raw bytes of the disk image file.</param>
     /// <param name="name">The entry's name, as it appears in the directory.</param>
@@ -244,13 +247,33 @@ public class DiskImage
     /// <exception cref="InvalidOperationException"><paramref name="name"/> was not found, or the disk has no room for the new content.</exception>
     public byte[] ReplaceEntry(byte[] diskImage, string name, byte[] newContent)
     {
+        ValidateImageSize(diskImage);
+        bool isSequential = FindDirectorySlotByName(diskImage, name) is { } slot
+            && (diskImage[SectorOffset(slot.Track, slot.Sector) + 2 + slot.Index * 32] & 0x0F) == 1;
         var image = DeleteEntry(diskImage, name);
-        return AddEntry(image, name, C64UFileKind.Prg, newContent);
+        return AddEntry(image, name, C64UFileKind.Prg, newContent, isSequential);
     }
 
     #endregion
 
     #region Private Methods
+
+    // Whether a SEQ file is assembly source saved from a PC. Source written on a C64 is PETSCII text,
+    // which the assembly editor can't show.
+    private static bool IsAssemblySource(string name, byte[] content)
+    {
+        if (FileClassifier.Classify(name, isFolder: false) != C64UFileKind.Asm) return false;
+        if (content.Any(b => b < 0x20 && b is not (0x09 or 0x0A or 0x0D))) return false;
+        try
+        {
+            new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true).GetCharCount(content);
+            return true;
+        }
+        catch (DecoderFallbackException)
+        {
+            return false;
+        }
+    }
 
     private byte[] ReadFileChain(byte[] diskImage, int track, int sector)
     {
@@ -464,10 +487,10 @@ public class DiskImage
         return AllocateSectorChain(diskImage, 1)[0];
     }
 
-    private void WriteDirectoryEntry(byte[] diskImage, (int Track, int Sector, int Index) slot, string name, int fileTrack, int fileSector)
+    private void WriteDirectoryEntry(byte[] diskImage, (int Track, int Sector, int Index) slot, string name, int fileTrack, int fileSector, bool isSequential)
     {
         int entryOffset = SectorOffset(slot.Track, slot.Sector) + 2 + slot.Index * 32;
-        diskImage[entryOffset] = 0x82; // closed (0x80) + PRG type (0x02)
+        diskImage[entryOffset] = (byte)(isSequential ? 0x81 : 0x82); // closed (0x80) + SEQ (0x01) or PRG (0x02)
         diskImage[entryOffset + 1] = (byte)fileTrack;
         diskImage[entryOffset + 2] = (byte)fileSector;
         Array.Copy(EncodeName(name, 16), 0, diskImage, entryOffset + 3, 16);

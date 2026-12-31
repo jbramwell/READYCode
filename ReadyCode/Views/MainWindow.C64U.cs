@@ -85,6 +85,16 @@ public partial class MainWindow
             _ = DeleteC64UItemAsync(item);
             e.Handled = true;
         }
+        else if (e.Key == Key.C && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            CopyC64UItemToClipboard(item);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.V && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            _ = PasteOntoC64UItemAsync(item);
+            e.Handled = true;
+        }
     }
 
     // ── Folder context menu ───────────────────────────────────────────────────
@@ -182,42 +192,36 @@ public partial class MainWindow
         };
         if (dialog.ShowDialog() != true) return;
 
-        await AddFileToC64UDiskImageAsync(dialog.FileName, item);
+        await AddFilesToC64UDiskImageAsync([dialog.FileName], item);
     }
 
-    // Builds prgData from a local file path and adds it to a C64U disk image mounted over FTP -
-    // the shared core behind both "Add File to Disk Image" and dragging a local file onto a C64U
-    // disk image row.
-    private async Task AddFileToC64UDiskImageAsync(string sourcePath, C64UFileItem diskImageItem)
+    private async void C64UDiskImageContextAssembleAndAdd_Click(object sender, RoutedEventArgs e)
     {
-        if (ViewModel.C64UFtp == null || !TryBuildDiskEntryPrgData(sourcePath, out byte[]? prgData)) return;
+        if (GetC64UContextItem(sender) is not { } item || ViewModel.C64UFtp == null) return;
+        if (PickAndAssembleForDiskImage() is not { } program) return;
 
-        string entryName = Path.GetFileNameWithoutExtension(sourcePath);
-        await AddEntryToC64UDiskImageAsync(prgData!, entryName, diskImageItem);
+        ViewModel.SetStatus($"Adding \"{program.DiskFile!.Name}\" to \"{item.Name}\"...");
+        ReportAddedToDiskImage(await AddFileToC64UDiskImageAsync(program, item) ? 1 : 0, 1, item.Name);
     }
 
-    // Adds already-built prgData to a C64U disk image mounted over FTP - the shared core behind
-    // AddFileToC64UDiskImageAsync (source is a local file path) and dragging an already-uploaded
-    // C64U file onto a disk image row (source is bytes already in hand/downloaded).
-    private async Task AddEntryToC64UDiskImageAsync(byte[] prgData, string entryName, C64UFileItem diskImageItem)
+    // Adds a file to a disk image on the C64 Ultimate, by downloading the image, changing it and
+    // uploading it again. Returns whether it was added.
+    private async Task<bool> AddFileToC64UDiskImageAsync(DiskImageSource source, C64UFileItem diskImageItem)
     {
-        if (ViewModel.C64UFtp == null) return;
-
+        if (!TryGetC64U(out var client)) return false;
         try
         {
-            var entryKind = FileClassifier.Classify(entryName + ".prg", isFolder: false, () => prgData);
-
-            byte[] diskBytes = await ViewModel.C64UFtp.DownloadBytesAsync(diskImageItem.FullPath);
-            var diskKind = FileClassifier.Classify(diskImageItem.FullPath, isFolder: false);
-            byte[] updated = DiskImage.ForKind(diskKind).AddEntry(diskBytes, entryName, entryKind, prgData);
-            await ViewModel.C64UFtp.UploadBytesAsync(diskImageItem.FullPath, updated);
+            var entry = BuildDiskImageEntry(source);
+            byte[] updated = entry.AddTo(await client.DownloadBytesAsync(diskImageItem.FullPath), diskImageItem.FullPath);
+            await client.UploadBytesAsync(diskImageItem.FullPath, updated);
 
             await RefreshC64UNode(diskImageItem.FullPath);
+            return true;
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"Could not add file to disk image:\n{ex.Message}", "Error",
-                MessageBoxButton.OK, MessageBoxImage.Error);
+            ShowDiskImageError(ex);
+            return false;
         }
     }
 
@@ -684,9 +688,7 @@ public partial class MainWindow
     {
         _c64uDragStartPoint = e.GetPosition(null);
         var item = (e.OriginalSource as FrameworkElement)?.DataContext as C64UFileItem;
-        // Virtual entries (found inside a mounted .d64) have no real FTP path of their own, so
-        // they can't be dragged/moved like a real remote file.
-        _c64uDragItem = item?.IsVirtual == true ? null : item;
+        _c64uDragItem = item?.IsEmptyDiskNote == true ? null : item;
     }
 
     private void C64UFileTreeItem_PreviewMouseMove(object sender, MouseEventArgs e)
@@ -695,11 +697,7 @@ public partial class MainWindow
         var delta = e.GetPosition(null) - _c64uDragStartPoint;
         if (Math.Abs(delta.X) < SystemParameters.MinimumHorizontalDragDistance &&
             Math.Abs(delta.Y) < SystemParameters.MinimumVerticalDragDistance) return;
-        // Move onto a folder, Copy onto a disk image (see C64UFileTreeItem_DragOver) - both must
-        // be allowed here, or WPF silently rejects whichever one a DragOver handler tries to
-        // request that isn't in this set, showing the "no drop" cursor no matter what Effects is
-        // set to.
-        DragDrop.DoDragDrop((DependencyObject)sender, _c64uDragItem, DragDropEffects.Move | DragDropEffects.Copy);
+        DragVirtual(DescribeC64U(_c64uDragItem));
     }
 
     // A folder target moves the dragged item in (FTP rename to a path under the new directory);
@@ -721,12 +719,15 @@ public partial class MainWindow
             _c64uCurrentDropTarget = target;
             target!.IsDropTarget = true;
         }
-        e.Effects = target!.Kind.IsDiskImageKind() ? DragDropEffects.Copy : DragDropEffects.Move;
+        // The drag only offers Copy (see DragVirtual), so a move is shown by the pointer instead.
+        _isTreeDropMove = target!.IsFolder && !_c64uDragItem.IsVirtual;
+        e.Effects = DragDropEffects.Copy;
         e.Handled = true;
     }
 
     private void C64UFileTreeItem_DragLeave(object sender, DragEventArgs e)
     {
+        _isTreeDropMove = false;
         var target = (sender as TreeViewItem)?.DataContext as C64UFileItem;
         if (target != null && ReferenceEquals(_c64uCurrentDropTarget, target))
         {
@@ -751,19 +752,13 @@ public partial class MainWindow
 
         if (target!.Kind.IsDiskImageKind())
         {
-            try
-            {
-                byte[] bytes = dragItem.Content ?? await ViewModel.C64UFtp.DownloadBytesAsync(dragItem.FullPath);
-                if (!TryBuildDiskEntryPrgDataFromBytes(bytes, dragItem.Kind, out byte[]? prgData)) return;
+            await AddVirtualToC64UDiskImageAsync(DescribeC64U(dragItem), target);
+            return;
+        }
 
-                string entryName = Path.GetFileNameWithoutExtension(dragItem.Name);
-                await AddEntryToC64UDiskImageAsync(prgData!, entryName, target);
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"Could not add file to disk image:\n{ex.Message}", "Error",
-                    MessageBoxButton.OK, MessageBoxImage.Error);
-            }
+        if (dragItem.IsVirtual)
+        {
+            await CopyVirtualToC64UFolderAsync(DescribeC64U(dragItem), target.FullPath);
             return;
         }
 
@@ -784,6 +779,10 @@ public partial class MainWindow
 
     private static bool IsValidC64UDrop(C64UFileItem source, C64UFileItem target)
     {
+        // A file inside a disk image can be copied to a folder or to a different image.
+        if (source.IsVirtual)
+            return target.IsFolder || (target.Kind.IsDiskImageKind() && !string.Equals(source.SourcePath, target.FullPath, StringComparison.OrdinalIgnoreCase));
+
         // A disk image can only gain a new entry (a single file, not a folder full of them, and
         // not another disk image, which the real C64 format has no way to nest) - the
         // move-related checks below (same-parent/self-nesting) are meaningless for this target

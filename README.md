@@ -98,12 +98,13 @@ Full documentation, covering every feature in depth, lives in [docs/](docs/READM
   type byte - used to decide which files inside a `.d64`/`.d81` (in either Explorer) are safe to open as text.
 - **File Explorer panels** - both the local Folder Explorer and the C64U Explorer share the same tree
   UI: inline (VS Code-style) new file/folder creation and rename, drag-and-drop (move within or between
-  either tree; drop a file onto a disk image to embed it directly, assembling `.asm`/`.s` source or
-  tokenizing `.bas` source along the way), cut/copy/paste/delete/reveal-in-Explorer, right-click-to-select,
+  either tree; drop a file onto a disk image to embed it directly, tokenizing `.bas`
+  source along the way), cut/copy/paste/delete/reveal-in-Explorer, right-click-to-select,
   and a color-coded file-type badge and icon (folder, floppy disk, or document) for
-  BASIC/machine-language/disk-image files. Dragging files in from Windows Explorer copies them into a
-  hovered folder, embeds them into a hovered disk image, or - dropped anywhere else - opens them as new
-  tabs (`.prg` files only). Both trees can expand a `.d64`/`.d81` disk image in place to browse - and
+  BASIC/machine-language/disk-image files. Files and folders can be
+  copied between both trees and Windows File Explorer, by copy/paste or by dragging, with a progress window
+  and Cancel. Dropping files from Windows on a disk image embeds them, and dropping `.prg` files anywhere
+  else opens them as new tabs. Both trees can expand a `.d64`/`.d81` disk image in place to browse - and
   open - the programs stored inside it. Right-click a `.prg`, `.asm`/`.s`, or machine-language file in
   either tree for Load ▸ / Run ▸ submenus that send it straight to the C64 Ultimate or VICE without
   opening it first; machine-language files get a Disassemble file option in place of Open in

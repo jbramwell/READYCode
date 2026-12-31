@@ -18,6 +18,7 @@
         AllowDrop="True"
         PreviewDragEnter="Window_PreviewDragOver"
         PreviewDragOver="Window_PreviewDragOver"
+        PreviewDragLeave="Window_PreviewDragLeave"
         PreviewDrop="Window_PreviewDrop">
 
     <Window.Resources>
@@ -704,7 +705,7 @@
              Folder Explorer tree - other kinds use their own dedicated menu below (Prg, Ml, Asm, or
              hex-only for anything unrecognized). Untokenized ASCII source, so no Load/Run items. -->
         <ContextMenu x:Key="LocalDiskEntryContextMenu"
-                Opened="CompareContextMenu_Opened">
+                Opened="PasteContextMenu_Opened">
             <MenuItem Header="Open in BASIC editor"
                     Click="LocalDiskEntryContextOpen_Click"/>
             <MenuItem Header="Open in Hex editor"
@@ -715,6 +716,13 @@
             <MenuItem Header="Compare file"
                     Click="CompareWithSelectedFile_Click"/>
             <Separator/>
+            <MenuItem Header="Copy"
+                    InputGestureText="Ctrl+C"
+                    Click="LocalDiskEntryContextCopy_Click"/>
+            <MenuItem Header="Paste"
+                    InputGestureText="Ctrl+V"
+                    Click="FileContextPaste_Click"/>
+            <Separator/>
             <MenuItem Header="Rename..."
                     Click="LocalDiskEntryContextRename_Click"/>
             <MenuItem Header="Delete"
@@ -724,7 +732,7 @@
         <!-- Context menu for "virtual" Prg entries found inside a mounted .d64/.d81 image in the
              Folder Explorer tree. -->
         <ContextMenu x:Key="LocalDiskEntryPrgContextMenu"
-                Opened="CompareContextMenu_Opened">
+                Opened="PasteContextMenu_Opened">
             <MenuItem Header="Open in BASIC editor"
                     Click="LocalDiskEntryContextOpen_Click"/>
             <MenuItem Header="Open in Hex editor"
@@ -752,6 +760,13 @@
                         Click="LocalDiskEntryContextRunVice_Click"/>
             </MenuItem>
             <Separator/>
+            <MenuItem Header="Copy"
+                    InputGestureText="Ctrl+C"
+                    Click="LocalDiskEntryContextCopy_Click"/>
+            <MenuItem Header="Paste"
+                    InputGestureText="Ctrl+V"
+                    Click="FileContextPaste_Click"/>
+            <Separator/>
             <MenuItem Header="Rename..."
                     Click="LocalDiskEntryContextRename_Click"/>
             <MenuItem Header="Delete"
@@ -761,7 +776,7 @@
         <!-- Context menu for "virtual" machine-language entries found inside a mounted .d64/.d81
              image in the Folder Explorer tree. -->
         <ContextMenu x:Key="LocalDiskEntryMlContextMenu"
-                Opened="CompareContextMenu_Opened">
+                Opened="PasteContextMenu_Opened">
             <MenuItem Header="Disassemble file"
                     Click="LocalDiskEntryContextDisassemble_Click"/>
             <MenuItem Header="Open in Hex editor"
@@ -789,6 +804,13 @@
                         Click="LocalDiskEntryContextRunVice_Click"/>
             </MenuItem>
             <Separator/>
+            <MenuItem Header="Copy"
+                    InputGestureText="Ctrl+C"
+                    Click="LocalDiskEntryContextCopy_Click"/>
+            <MenuItem Header="Paste"
+                    InputGestureText="Ctrl+V"
+                    Click="FileContextPaste_Click"/>
+            <Separator/>
             <MenuItem Header="Rename..."
                     Click="LocalDiskEntryContextRename_Click"/>
             <MenuItem Header="Delete"
@@ -798,7 +820,7 @@
         <!-- Context menu for "virtual" assembly-source entries found inside a mounted .d64/.d81
              image in the Folder Explorer tree. -->
         <ContextMenu x:Key="LocalDiskEntryAsmContextMenu"
-                Opened="CompareContextMenu_Opened">
+                Opened="PasteContextMenu_Opened">
             <MenuItem Header="Open in Assembly editor"
                     Click="LocalDiskEntryContextOpen_Click"/>
             <MenuItem Header="Open in Hex editor"
@@ -826,6 +848,13 @@
                         Click="LocalDiskEntryContextRunVice_Click"/>
             </MenuItem>
             <Separator/>
+            <MenuItem Header="Copy"
+                    InputGestureText="Ctrl+C"
+                    Click="LocalDiskEntryContextCopy_Click"/>
+            <MenuItem Header="Paste"
+                    InputGestureText="Ctrl+V"
+                    Click="FileContextPaste_Click"/>
+            <Separator/>
             <MenuItem Header="Rename..."
                     Click="LocalDiskEntryContextRename_Click"/>
             <MenuItem Header="Delete"
@@ -835,9 +864,17 @@
         <!-- Context menu for "virtual" entries of an unrecognized kind found inside a mounted
              .d64/.d81 image in the Folder Explorer tree - no text-editor view makes sense for
              these, so only the hex view is offered. -->
-        <ContextMenu x:Key="LocalDiskEntryOtherContextMenu">
+        <ContextMenu x:Key="LocalDiskEntryOtherContextMenu"
+                Opened="PasteContextMenu_Opened">
             <MenuItem Header="Open in Hex editor"
                     Click="LocalDiskEntryContextOpenAsHex_Click"/>
+            <Separator/>
+            <MenuItem Header="Copy"
+                    InputGestureText="Ctrl+C"
+                    Click="LocalDiskEntryContextCopy_Click"/>
+            <MenuItem Header="Paste"
+                    InputGestureText="Ctrl+V"
+                    Click="FileContextPaste_Click"/>
             <Separator/>
             <MenuItem Header="Rename..."
                     Click="LocalDiskEntryContextRename_Click"/>
@@ -853,6 +890,8 @@
             <Separator/>
             <MenuItem Header="Add File..."
                     Click="LocalDiskImageContextAddFile_Click"/>
+            <MenuItem Header="Assemble and Add..."
+                    Click="LocalDiskImageContextAssembleAndAdd_Click"/>
             <Separator/>
             <MenuItem Header="Reveal in File Explorer"
                     Click="FileContextReveal_Click"/>
@@ -881,7 +920,8 @@
         </ContextMenu>
 
         <!-- Context menu for folder items in the C64U tree -->
-        <ContextMenu x:Key="C64UFolderContextMenu">
+        <ContextMenu x:Key="C64UFolderContextMenu"
+                Opened="PasteContextMenu_Opened">
             <MenuItem Header="New Folder..."
                     Click="C64UFolderContextNewFolder_Click"/>
             <MenuItem Header="New .d64 Disk Image..."
@@ -890,6 +930,13 @@
                     Click="C64UFolderContextNewD81_Click"/>
             <MenuItem Header="Refresh"
                     Click="C64UFolderContextRefresh_Click"/>
+            <Separator/>
+            <MenuItem Header="Copy"
+                    InputGestureText="Ctrl+C"
+                    Click="C64UContextCopy_Click"/>
+            <MenuItem Header="Paste"
+                    InputGestureText="Ctrl+V"
+                    Click="C64UContextPaste_Click"/>
             <Separator/>
             <MenuItem Header="Rename..."
                     InputGestureText="F2"
@@ -902,7 +949,7 @@
         <!-- Context menu for .bas items in the C64U tree. Untokenized ASCII source, not a
              ready-to-transfer program, so unlike .prg it has no Load/Run items. -->
         <ContextMenu x:Key="C64UBasicFileContextMenu"
-                Opened="CompareContextMenu_Opened">
+                Opened="PasteContextMenu_Opened">
             <MenuItem Header="Open in BASIC editor"
                     Click="C64UFileContextOpen_Click"/>
             <MenuItem Header="Open in Hex editor"
@@ -916,6 +963,13 @@
             <MenuItem Header="Download to PC..."
                     Click="C64UFileContextDownload_Click"/>
             <Separator/>
+            <MenuItem Header="Copy"
+                    InputGestureText="Ctrl+C"
+                    Click="C64UContextCopy_Click"/>
+            <MenuItem Header="Paste"
+                    InputGestureText="Ctrl+V"
+                    Click="C64UContextPaste_Click"/>
+            <Separator/>
             <MenuItem Header="Rename..."
                     InputGestureText="F2"
                     Click="C64UContextRename_Click"/>
@@ -926,7 +980,7 @@
 
         <!-- Context menu for .prg items confirmed to be BASIC in the C64U tree. -->
         <ContextMenu x:Key="C64UPrgFileContextMenu"
-                Opened="CompareContextMenu_Opened">
+                Opened="PasteContextMenu_Opened">
             <MenuItem Header="Open in BASIC editor"
                     Click="C64UFileContextOpen_Click"/>
             <MenuItem Header="Open in Hex editor"
@@ -957,6 +1011,13 @@
             <MenuItem Header="Download to PC..."
                     Click="C64UFileContextDownload_Click"/>
             <Separator/>
+            <MenuItem Header="Copy"
+                    InputGestureText="Ctrl+C"
+                    Click="C64UContextCopy_Click"/>
+            <MenuItem Header="Paste"
+                    InputGestureText="Ctrl+V"
+                    Click="C64UContextPaste_Click"/>
+            <Separator/>
             <MenuItem Header="Rename..."
                     InputGestureText="F2"
                     Click="C64UContextRename_Click"/>
@@ -968,12 +1029,20 @@
         <!-- Context menu for genuinely unrecognized (Other) items in the C64U tree - non-runnable,
              non-disk-image, and not Prg/Ml/Asm (which get their own dedicated menus below). No
              text-editor view makes sense for an unrecognized kind, so only the hex view is offered. -->
-        <ContextMenu x:Key="C64UOtherFileContextMenu">
+        <ContextMenu x:Key="C64UOtherFileContextMenu"
+                Opened="PasteContextMenu_Opened">
             <MenuItem Header="Open in Hex editor"
                     Click="C64UFileContextOpenAsHex_Click"/>
             <Separator/>
             <MenuItem Header="Download to PC..."
                     Click="C64UFileContextDownload_Click"/>
+            <Separator/>
+            <MenuItem Header="Copy"
+                    InputGestureText="Ctrl+C"
+                    Click="C64UContextCopy_Click"/>
+            <MenuItem Header="Paste"
+                    InputGestureText="Ctrl+V"
+                    Click="C64UContextPaste_Click"/>
             <Separator/>
             <MenuItem Header="Rename..."
                     InputGestureText="F2"
@@ -985,7 +1054,7 @@
 
         <!-- Context menu for machine-language (Ml) items in the C64U tree. -->
         <ContextMenu x:Key="C64UMlFileContextMenu"
-                Opened="CompareContextMenu_Opened">
+                Opened="PasteContextMenu_Opened">
             <MenuItem Header="Disassemble file"
                     Click="C64UFileContextDisassemble_Click"/>
             <MenuItem Header="Open in Hex editor"
@@ -1016,6 +1085,13 @@
             <MenuItem Header="Download to PC..."
                     Click="C64UFileContextDownload_Click"/>
             <Separator/>
+            <MenuItem Header="Copy"
+                    InputGestureText="Ctrl+C"
+                    Click="C64UContextCopy_Click"/>
+            <MenuItem Header="Paste"
+                    InputGestureText="Ctrl+V"
+                    Click="C64UContextPaste_Click"/>
+            <Separator/>
             <MenuItem Header="Rename..."
                     InputGestureText="F2"
                     Click="C64UContextRename_Click"/>
@@ -1026,7 +1102,7 @@
 
         <!-- Context menu for assembly-source (Asm) items in the C64U tree. -->
         <ContextMenu x:Key="C64UAsmFileContextMenu"
-                Opened="CompareContextMenu_Opened">
+                Opened="PasteContextMenu_Opened">
             <MenuItem Header="Open in Assembly editor"
                     Click="C64UFileContextOpen_Click"/>
             <MenuItem Header="Open in Hex editor"
@@ -1057,6 +1133,13 @@
             <MenuItem Header="Download to PC..."
                     Click="C64UFileContextDownload_Click"/>
             <Separator/>
+            <MenuItem Header="Copy"
+                    InputGestureText="Ctrl+C"
+                    Click="C64UContextCopy_Click"/>
+            <MenuItem Header="Paste"
+                    InputGestureText="Ctrl+V"
+                    Click="C64UContextPaste_Click"/>
+            <Separator/>
             <MenuItem Header="Rename..."
                     InputGestureText="F2"
                     Click="C64UContextRename_Click"/>
@@ -1066,12 +1149,15 @@
         </ContextMenu>
 
         <!-- Context menu for .d64/.d81 disk image items in the C64U tree -->
-        <ContextMenu x:Key="C64UDiskImageContextMenu">
+        <ContextMenu x:Key="C64UDiskImageContextMenu"
+                Opened="PasteContextMenu_Opened">
             <MenuItem Header="Open in Hex editor"
                     Click="C64UFileContextOpenAsHex_Click"/>
             <Separator/>
             <MenuItem Header="Add File..."
                     Click="C64UDiskImageContextAddFile_Click"/>
+            <MenuItem Header="Assemble and Add..."
+                    Click="C64UDiskImageContextAssembleAndAdd_Click"/>
             <Separator/>
             <MenuItem Header="Mount to Drive A"
                     Click="C64UFileContextMountA_Click"/>
@@ -1080,6 +1166,13 @@
             <Separator/>
             <MenuItem Header="Download to PC..."
                     Click="C64UFileContextDownload_Click"/>
+            <Separator/>
+            <MenuItem Header="Copy"
+                    InputGestureText="Ctrl+C"
+                    Click="C64UContextCopy_Click"/>
+            <MenuItem Header="Paste"
+                    InputGestureText="Ctrl+V"
+                    Click="C64UContextPaste_Click"/>
             <Separator/>
             <MenuItem Header="Rename..."
                     InputGestureText="F2"
@@ -1093,7 +1186,7 @@
              kinds use their own dedicated menu below (Prg, Ml, Asm, or hex-only for anything
              unrecognized). Untokenized ASCII source, so no Load/Run items. -->
         <ContextMenu x:Key="C64UDiskEntryContextMenu"
-                Opened="CompareContextMenu_Opened">
+                Opened="PasteContextMenu_Opened">
             <MenuItem Header="Open in BASIC editor"
                     Click="C64UFileContextOpen_Click"/>
             <MenuItem Header="Open in Hex editor"
@@ -1104,6 +1197,13 @@
             <MenuItem Header="Compare file"
                     Click="CompareWithSelectedFile_Click"/>
             <Separator/>
+            <MenuItem Header="Copy"
+                    InputGestureText="Ctrl+C"
+                    Click="C64UContextCopy_Click"/>
+            <MenuItem Header="Paste"
+                    InputGestureText="Ctrl+V"
+                    Click="C64UContextPaste_Click"/>
+            <Separator/>
             <MenuItem Header="Rename..."
                     Click="C64UDiskEntryContextRename_Click"/>
             <MenuItem Header="Delete"
@@ -1113,7 +1213,7 @@
         <!-- Context menu for "virtual" Prg entries found inside a mounted .d64/.d81 image in the
              C64U tree. -->
         <ContextMenu x:Key="C64UDiskEntryPrgContextMenu"
-                Opened="CompareContextMenu_Opened">
+                Opened="PasteContextMenu_Opened">
             <MenuItem Header="Open in BASIC editor"
                     Click="C64UFileContextOpen_Click"/>
             <MenuItem Header="Open in Hex editor"
@@ -1141,6 +1241,13 @@
                         Click="C64UFileContextRunVice_Click"/>
             </MenuItem>
             <Separator/>
+            <MenuItem Header="Copy"
+                    InputGestureText="Ctrl+C"
+                    Click="C64UContextCopy_Click"/>
+            <MenuItem Header="Paste"
+                    InputGestureText="Ctrl+V"
+                    Click="C64UContextPaste_Click"/>
+            <Separator/>
             <MenuItem Header="Rename..."
                     Click="C64UDiskEntryContextRename_Click"/>
             <MenuItem Header="Delete"
@@ -1150,7 +1257,7 @@
         <!-- Context menu for "virtual" machine-language entries found inside a mounted .d64/.d81
              image in the C64U tree. -->
         <ContextMenu x:Key="C64UDiskEntryMlContextMenu"
-                Opened="CompareContextMenu_Opened">
+                Opened="PasteContextMenu_Opened">
             <MenuItem Header="Disassemble file"
                     Click="C64UFileContextDisassemble_Click"/>
             <MenuItem Header="Open in Hex editor"
@@ -1178,6 +1285,13 @@
                         Click="C64UFileContextRunVice_Click"/>
             </MenuItem>
             <Separator/>
+            <MenuItem Header="Copy"
+                    InputGestureText="Ctrl+C"
+                    Click="C64UContextCopy_Click"/>
+            <MenuItem Header="Paste"
+                    InputGestureText="Ctrl+V"
+                    Click="C64UContextPaste_Click"/>
+            <Separator/>
             <MenuItem Header="Rename..."
                     Click="C64UDiskEntryContextRename_Click"/>
             <MenuItem Header="Delete"
@@ -1187,7 +1301,7 @@
         <!-- Context menu for "virtual" assembly-source entries found inside a mounted .d64/.d81
              image in the C64U tree. -->
         <ContextMenu x:Key="C64UDiskEntryAsmContextMenu"
-                Opened="CompareContextMenu_Opened">
+                Opened="PasteContextMenu_Opened">
             <MenuItem Header="Open in Assembly editor"
                     Click="C64UFileContextOpen_Click"/>
             <MenuItem Header="Open in Hex editor"
@@ -1215,6 +1329,13 @@
                         Click="C64UFileContextRunVice_Click"/>
             </MenuItem>
             <Separator/>
+            <MenuItem Header="Copy"
+                    InputGestureText="Ctrl+C"
+                    Click="C64UContextCopy_Click"/>
+            <MenuItem Header="Paste"
+                    InputGestureText="Ctrl+V"
+                    Click="C64UContextPaste_Click"/>
+            <Separator/>
             <MenuItem Header="Rename..."
                     Click="C64UDiskEntryContextRename_Click"/>
             <MenuItem Header="Delete"
@@ -1224,9 +1345,17 @@
         <!-- Context menu for "virtual" entries of an unrecognized kind found inside a mounted
              .d64/.d81 image in the C64U tree - no text-editor view makes sense for these, so only
              the hex view is offered. -->
-        <ContextMenu x:Key="C64UDiskEntryOtherContextMenu">
+        <ContextMenu x:Key="C64UDiskEntryOtherContextMenu"
+                Opened="PasteContextMenu_Opened">
             <MenuItem Header="Open in Hex editor"
                     Click="C64UFileContextOpenAsHex_Click"/>
+            <Separator/>
+            <MenuItem Header="Copy"
+                    InputGestureText="Ctrl+C"
+                    Click="C64UContextCopy_Click"/>
+            <MenuItem Header="Paste"
+                    InputGestureText="Ctrl+V"
+                    Click="C64UContextPaste_Click"/>
             <Separator/>
             <MenuItem Header="Rename..."
                     Click="C64UDiskEntryContextRename_Click"/>
