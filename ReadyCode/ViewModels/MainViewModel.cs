@@ -1734,11 +1734,11 @@ public class MainViewModel : INotifyPropertyChanged
         }
     }
 
-    // Returns whether the assembled program has no BASIC loader stub in its .prg bytes - either
-    // because of an explicit ".org" directive or "Standalone" output mode - and therefore needs
-    // a typed "SYS <origin>" command instead of a plain autostart/run_prg RUN to actually start.
-    private bool NeedsSysCommand(AssemblyResult? asmResult) =>
-        asmResult != null && (asmResult.HasExplicitOrigin || Settings.AsmOutputMode == "Standalone");
+    // Returns whether the assembled program has no BASIC line to start it - neither the loader
+    // stub added when there's no ".org", nor one written in the source at $0801 - and therefore
+    // needs a typed "SYS <origin>" command instead of a plain autostart/run_prg RUN.
+    private static bool NeedsSysCommand(AssemblyResult? asmResult) =>
+        asmResult?.PrgBytes != null && !new PrgConverter().StartsWithBasicLine(asmResult.PrgBytes);
 
     /// <summary>
     /// Assembles source code using the output settings, along with any files it includes. A file

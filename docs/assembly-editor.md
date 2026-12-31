@@ -41,15 +41,17 @@ The assembler reports an error if the instruction has no form of that size (for 
 
 A small set of directives is supported:
 
-- `.org` (or `* = value`, an accepted alias for sources ported from other assemblers) sets the assembly origin (the memory address the code will load at). It can be calculated from numbers and constants, but not labels. If used, it must be the first thing in the file.
+- `.org` (or `* = value`, an accepted alias for sources ported from other assemblers) sets the address of the code that follows. The first one must come before any code, and can be calculated from numbers and constants, but not labels. Later ones move to another address; see [Placing code at several addresses](#placing-code-at-several-addresses).
 - `.byte` / `.text` embeds bytes: numbers, quoted strings, constants, labels, and [expressions](#expressions). A symbol's value must fit in a byte; `<NAME` and `>NAME` take the low and high byte of a 16-bit value such as an address.
 - `.text "HELLO",0` and `.null "HELLO"` embed strings. Both take the same comma-separated list as `.byte`; `.null` adds a 0 byte at the end, for zero-terminated strings. Characters are converted to PETSCII exactly as in a BASIC string literal, so a string assembles to the same bytes it would in `PRINT "..."`. A comma or `;` inside the quotes is part of the string. There are no escape sequences: write a quote character as `34`, as in `.text 34,"HI",34`. A character with no PETSCII equivalent is an error.
+- `format("text %d", value)` in a `.byte`, `.text` or `.null` list writes numbers into text. It's mostly used for a program's own BASIC line, as in `.null $9e, format("%d", start)`. Use `%d` for decimal, `%x` or `%X` for hex, `%b` for binary, and `%%` for a percent sign. A width can come first: `%5d` pads with spaces, `%05d` with zeros, and `%-5d` puts the spaces after the number.
 - `.word` embeds 16-bit values, which can also be [expressions](#expressions), each low byte first.
 - A label on a `.byte`, `.text` or `.word` line, such as `WIDTH: .byte 40`, names the address where the data starts, just like a label on an instruction. Values out of range (`.byte` 0-255, `.word` 0-65535) are errors.
 - `.fill count` embeds `count` zero bytes, for buffers and variables, and `.fill count, value` repeats another byte. Both can be [expressions](#expressions), so `.fill $1100-*` pads up to `$1100`. The count can only use constants, `*`, and labels from earlier in the file.
 - `.if`, `.elsif`, `.else` and `.endif` choose which code to assemble; see [Conditional assembly](#conditional-assembly).
 - `.weak` and `.endweak` surround default definitions; see [Default definitions](#default-definitions).
 - `.include "file"` assembles another file at that point; see [Including other files](#including-other-files).
+- `.binary "file"` embeds a file's bytes, such as sprites, a character set or a SID tune. `.binary "font.prg", 2` skips the first 2 bytes (a `.prg` file's load address), and `.binary "font.prg", 2, 512` also uses at most 512 of the rest. The path works as it does for `.include`.
 - `NAME = value` (or `.label NAME = value`, an accepted alias for sources ported from KickAssembler) declares a named constant.
 - `.encoding "mode"` sets how quoted strings in `.byte` / `.text` are converted to bytes, from that point in the file onward until the next `.encoding` directive. Supported modes: `ascii` (the default - the same conversion as BASIC string literals), `petscii_upper` / `petscii_mixed` (PETSCII codes, matching the C64's uppercase-only or upper/lowercase charset), and `screencode_upper` / `screencode_mixed` (the equivalent screen codes, for POKEing text directly into screen memory).
 
@@ -66,6 +68,21 @@ There is no macro support.
 - **Go to Definition** opens the included file when that's where a label or constant is defined. The Symbols panel lists only the active file's own lines.
 
 Blocks such as `.if` must end in the same file they start in. A file on a network share can only be included by a file on the same share, and files on the C64 Ultimate or inside a disk image can't include others.
+
+### Placing code at several addresses
+
+Use `* =` again to put the code or data after it somewhere else:
+
+```
+        * = $0801
+        ; code
+        * = $2000
+sprites .binary "sprites.bin"
+```
+
+A later `* =` can use anything already defined above it, including labels and `*` itself. `* = *+3` leaves room for 3 bytes, and `* = (*+63) & $ffc0` moves to the next multiple of 64.
+
+A `.prg` is one block of memory, so it runs from the lowest address used to the highest, with zeros in the gaps. Widely spaced addresses therefore make a large file. If two blocks overlap, the later one in the source wins and the editor shows a warning. Run starts the program at its first code or data in the source.
 
 ### Conditional assembly
 
@@ -145,6 +162,8 @@ How a program is packaged depends on whether the source uses `.org`, and on the 
 - **Without `.org`**, and with Output set to **Auto** (the default): READYCode produces a complete, directly runnable `.prg`. It automatically prepends a tiny one-line BASIC loader stub (`10 SYS 2062`) ahead of your machine code, so the result can be loaded and run immediately without writing your own loader.
 - **Without `.org`**, and with Output set to **Standalone**: READYCode writes a standard two-byte load-address header using the configured **Default origin address** instead, and does not add the BASIC stub.
 - **With `.org`**: READYCode always writes a two-byte load-address header at that address and never adds the BASIC stub, regardless of the Output setting - an explicit `.org` always wins.
+
+Run starts a program that has a BASIC line at `$0801`, whether READYCode added it or it's in your source, with `RUN`. It starts any other by typing `SYS` and the address for you.
 
 Standalone/raw output is the typical choice for code that needs to load at a specific address, such as sprite or character data, or a program meant to be called from elsewhere rather than run directly.
 

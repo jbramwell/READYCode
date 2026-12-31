@@ -137,6 +137,14 @@ public enum AsmBlockDirective
 public sealed record AsmFill(AsmExpression Count, AsmExpression? Value);
 
 /// <summary>
+/// A <c>.binary "file"[, offset[, length]]</c> directive.
+/// </summary>
+/// <param name="FileName">The file's path, as written.</param>
+/// <param name="Offset">How many bytes to skip, or null for none. A negative one counts back from the end.</param>
+/// <param name="Length">The most bytes to take, or null for all of them.</param>
+public sealed record AsmBinary(string FileName, AsmExpression? Offset, AsmExpression? Length);
+
+/// <summary>
 /// The result of parsing a single line of 6502 assembly source.
 /// </summary>
 /// <param name="LineNumber">1-based source line number.</param>
@@ -162,7 +170,7 @@ public sealed record AsmFill(AsmExpression Count, AsmExpression? Value);
 /// </param>
 /// <param name="ConstantName">The name being defined, for a "NAME = value"/".label" constant declaration line, or null otherwise.</param>
 /// <param name="ByteData">The literal bytes to emit, for a ".byte" or ".text" directive line, or null otherwise.</param>
-/// <param name="Origin">The requested origin address, for an ".org" or "* =" line, or null otherwise. It can only use constants.</param>
+/// <param name="Origin">The requested origin address, for an ".org" or "* =" line, or null otherwise. The first in a file can only use constants.</param>
 /// <param name="WordData">The literal-or-symbolic 16-bit entries to emit, for a ".word" directive line, or null otherwise.</param>
 /// <param name="ConstantIsCurrentAddress">
 /// True when a constant declaration's value (or its base term, if an <paramref name="OffsetSymbolName"/>
@@ -232,6 +240,11 @@ public sealed record AsmFill(AsmExpression Count, AsmExpression? Value);
 /// are then null. An expression of plain numbers is worked out while parsing, so it has a
 /// <paramref name="NumericValue"/> instead.
 /// </param>
+/// <param name="FormattedTexts">For a ".byte"/".text" line, its format() entries in order, or null if there are none.</param>
+/// <param name="Binary">
+/// The file named by a ".binary" line, or null otherwise. <see cref="AsmSourceReader"/> puts its
+/// contents in <paramref name="ByteData"/>.
+/// </param>
 public sealed record ParsedAsmLine(
     int LineNumber,
     string? Label,
@@ -261,7 +274,9 @@ public sealed record ParsedAsmLine(
     string? IncludeName = null,
     string? SourceFile = null,
     int MainLineNumber = 0,
-    AsmExpression? Expression = null);
+    AsmExpression? Expression = null,
+    IReadOnlyList<AsmFormattedText>? FormattedTexts = null,
+    AsmBinary? Binary = null);
 
 /// <summary>
 /// Parses a single line of 6502 assembly source into its label, mnemonic, and operand shape.
@@ -427,8 +442,8 @@ public class AsmLineParser
         // ".org" directive (e.g. .org $2000) - sets the assembly origin - or "* = value" (e.g.
         // "* = $c000"), an alternate spelling ported from assemblers (KickAssembler and 64tass
         // among them) that use "*" for the current program counter. Asm6502Assembler works out the
-        // address, which can use constants but no labels (since a label's own address depends on
-        // the origin), and enforces that it's the first thing in the file. Checked before the
+        // address. The first one in a file sets where the program starts, so it can use constants
+        // but no labels; any later one moves the code after it. Checked before the
         // mnemonic/operand split below since it isn't a real mnemonic.
         string? originName = null;
         if (IsDirective(code, ".org", out string originArgs))
@@ -481,14 +496,14 @@ public class AsmLineParser
             : null;
         if (dataDirective != null)
         {
-            if (!TryParseByteDirective(dataDirective, byteArgs, _encoding, out List<byte>? byteData, out List<AsmByteSymbol>? byteSymbols, out string? byteError))
+            if (!TryParseByteDirective(dataDirective, byteArgs, _encoding, out List<byte>? byteData, out List<AsmByteSymbol>? byteSymbols, out List<AsmFormattedText>? formattedTexts, out string? byteError))
                 return new ParsedAsmLine(lineNumber, label, null, OperandForm.None, null, null, byteError);
 
             if (dataDirective == ".null")
                 byteData!.Add(0);
 
             return new ParsedAsmLine(lineNumber, label, null, OperandForm.None, null, null, null, ByteData: byteData,
-                ByteSymbols: byteSymbols!.Count > 0 ? byteSymbols : null);
+                ByteSymbols: byteSymbols!.Count > 0 ? byteSymbols : null, FormattedTexts: formattedTexts!.Count > 0 ? formattedTexts : null);
         }
 
         // ".word" directive (e.g. .word $1234, LABEL, LABEL+1) - a comma-separated list of
@@ -519,6 +534,14 @@ public class AsmLineParser
                 : null;
             return new ParsedAsmLine(lineNumber, label, null, OperandForm.None, null, null,
                 name == null ? "'.include' needs a file name in quotes, such as .include \"music.asm\"." : null, IncludeName: name);
+        }
+
+        // ".binary "file"" - AsmSourceReader reads the file too, once it knows every constant.
+        if (IsDirective(code, ".binary", out string binaryArgs))
+        {
+            return TryParseBinaryDirective(binaryArgs, out AsmBinary? binary, out string? binaryError)
+                ? new ParsedAsmLine(lineNumber, label, null, OperandForm.None, null, null, null, ByteData: [], Binary: binary)
+                : new ParsedAsmLine(lineNumber, label, null, OperandForm.None, null, null, binaryError);
         }
 
         // ".if", ".weak" and the rest only mark where a block starts, divides or ends here;
@@ -820,6 +843,72 @@ public class AsmLineParser
         };
     }
 
+    // Parses ".binary"'s "file"[, offset[, length]].
+    private static bool TryParseBinaryDirective(string argsText, out AsmBinary? binary, out string? error)
+    {
+        binary = null;
+        List<string> args = SplitList(argsText);
+        string name = args[0];
+        if (name.Length < 3 || name[0] is not ('"' or '\'') || name.IndexOf(name[0], 1) != name.Length - 1)
+        {
+            error = "'.binary' needs a file name in quotes, such as .binary \"sprites.bin\".";
+            return false;
+        }
+        if (args.Count > 3)
+        {
+            error = "'.binary' takes a file name, how many bytes to skip, and how many to use.";
+            return false;
+        }
+
+        AsmExpression? offset = null, length = null;
+        if ((args.Count > 1 && !AsmExpression.TryParse(args[1], out offset, out error))
+            || (args.Count > 2 && !AsmExpression.TryParse(args[2], out length, out error)))
+        {
+            error = $"'.binary' is invalid: {error}";
+            return false;
+        }
+
+        error = null;
+        binary = new AsmBinary(name[1..^1], offset, length);
+        return true;
+    }
+
+    /// <summary>
+    /// Splits a comma-separated list, leaving commas inside quotes or parentheses alone.
+    /// </summary>
+    /// <param name="text">The list.</param>
+    internal static List<string> SplitList(string text)
+    {
+        var items = new List<string>();
+        for (int start = 0; start <= text.Length;)
+        {
+            int end = FindItemEnd(text, start);
+            items.Add(text[start..end].Trim());
+            start = end + 1;
+        }
+        return items;
+    }
+
+    // Finds the comma that ends the list item starting at a position, or the end of the text.
+    private static int FindItemEnd(string text, int start)
+    {
+        int depth = 0;
+        char quote = '\0';
+        for (int i = start; i < text.Length; i++)
+        {
+            char c = text[i];
+            if (quote != '\0')
+            {
+                if (c == quote) quote = '\0';
+            }
+            else if (c is '"' or '\'') quote = c;
+            else if (c == '(') depth++;
+            else if (c == ')') depth--;
+            else if (c == ',' && depth <= 0) return i;
+        }
+        return text.Length;
+    }
+
     // Parses ".fill"'s "count[, value]". A value of "?" is 64tass's way to say the bytes don't
     // matter, so it means the same as leaving it out.
     private static bool TryParseFillDirective(string argsText, out AsmFill? fill, out string? error)
@@ -996,11 +1085,13 @@ public class AsmLineParser
     // there's no escape syntax, so a quote character is written as its value, 34), a
     // $hex/%binary/decimal numeric literal in the 0-255 byte range, or a symbol reference (see
     // TryParseByteEntry), which takes a placeholder byte until the assembler fills it in - so the
-    // line's length is known now either way. directive is the name used in error messages.
-    private static bool TryParseByteDirective(string directive, string argsText, AsmTextEncoding encoding, out List<byte>? bytes, out List<AsmByteSymbol>? symbols, out string? error)
+    // line's length is known now either way. The exception is format() text, which the assembler
+    // adds later (see AsmFormattedText). directive is the name used in error messages.
+    private static bool TryParseByteDirective(string directive, string argsText, AsmTextEncoding encoding, out List<byte>? bytes, out List<AsmByteSymbol>? symbols, out List<AsmFormattedText>? formattedTexts, out string? error)
     {
         var result = new List<byte>();
         symbols = [];
+        formattedTexts = [];
         error = null;
         bytes = null;
         int itemCount = 0;
@@ -1037,13 +1128,21 @@ public class AsmLineParser
             else
             {
                 int start = i;
-                while (i < n && argsText[i] != ',') i++;
+                i = FindItemEnd(argsText, start);
                 string token = argsText[start..i].Trim();
-                if (!TryParseByteEntry(directive, token, result.Count, out byte value, out AsmByteSymbol? symbol, out error))
-                    return false;
+                if (AsmFormattedText.IsCall(token))
+                {
+                    if (!AsmFormattedText.TryParse(token, result.Count, encoding, out AsmFormattedText? text, out error)) return false;
+                    formattedTexts.Add(text!);
+                }
+                else
+                {
+                    if (!TryParseByteEntry(directive, token, result.Count, out byte value, out AsmByteSymbol? symbol, out error))
+                        return false;
 
-                result.Add(value);
-                if (symbol != null) symbols.Add(symbol);
+                    result.Add(value);
+                    if (symbol != null) symbols.Add(symbol);
+                }
             }
             itemCount++;
 

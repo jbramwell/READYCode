@@ -439,15 +439,13 @@ public class Asm6502AssemblerTests
     }
 
     [Fact]
-    public void Assemble_StarEqualsOrigin_CombinedWithDotOrgFailsAsDuplicate()
+    public void Assemble_StarEqualsOrigin_CombinedWithDotOrg_UsesTheLastBeforeTheCode()
     {
-        // "* =" sets the exact same OrgAddress field ".org" does, so Asm6502Assembler's existing
-        // duplicate-origin check catches this combination for free, regardless of which spelling
-        // is used where.
         var result = new Asm6502Assembler().Assemble(".org $c000\n* = $d000\nNOP");
 
-        Assert.False(result.Success);
-        Assert.Contains(result.Errors, e => e.Message.Contains("Duplicate '.org' directive"));
+        Assert.True(result.Success);
+        Assert.Equal(new byte[] { 0x00, 0xD0, 0xEA }, result.PrgBytes);
+        Assert.Equal(0xD000, result.Origin);
     }
 
     [Fact]
@@ -952,12 +950,12 @@ public class Asm6502AssemblerTests
     }
 
     [Fact]
-    public void Assemble_DuplicateOrgDirectiveFails()
+    public void Assemble_SecondOrgDirective_MovesTheCodeAfterIt()
     {
-        var result = new Asm6502Assembler().Assemble(".org $2000\n.org $3000\nNOP");
+        var result = new Asm6502Assembler().Assemble(".org $2000\nNOP\n.org $2003\nRTS");
 
-        Assert.False(result.Success);
-        Assert.Contains(result.Errors, e => e.Message.Contains("Duplicate '.org'"));
+        Assert.True(result.Success);
+        Assert.Equal(new byte[] { 0x00, 0x20, 0xEA, 0x00, 0x00, 0x60 }, result.PrgBytes);
     }
 
     [Fact]

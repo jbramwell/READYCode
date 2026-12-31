@@ -111,8 +111,8 @@ public static class AsmTokens
     /// </summary>
     public static readonly IReadOnlyDictionary<string, MnemonicInfo> Directives = new Dictionary<string, MnemonicInfo>(StringComparer.OrdinalIgnoreCase)
     {
-        { ".org",  new(".org $|",  "Sets the assembly origin. Must be the first thing in the file; omits the BASIC loader stub and emits a raw load-address header instead.", "Directives") },
-        { "*",     new("* = $|",   "Sets the assembly origin - an alternate spelling of \".org\" ported from other assemblers. Same rules apply.", "Directives") },
+        { ".org",  new(".org $|",  "Sets the address of the code that follows. The first one must come before any code; it omits the BASIC loader stub and emits a raw load-address header instead. Later ones move to another address.", "Directives") },
+        { "*",     new("* = $|",   "Sets the address of the code that follows - an alternate spelling of \".org\" ported from other assemblers. Same rules apply.", "Directives") },
         { ".byte", new(".byte |",  "Emits byte data, comma-separated: numbers 0-255, constants, labels and expressions (with < or > for the low or high byte), and quoted strings (PETSCII, as in BASIC strings, unless \".encoding\" says otherwise).", "Directives") },
         { ".text", new(".text \"|\"", "Emits a string's PETSCII bytes, converted as in BASIC strings. Takes the same comma-separated list as \".byte\"; write a quote as 34.", "Directives") },
         { ".null", new(".null \"|\"", "Like \".text\", then adds a 0 byte - for zero-terminated strings.", "Directives") },
@@ -125,6 +125,7 @@ public static class AsmTokens
         { ".weak",     new(".weak",    "Starts default definitions: a label or constant defined here is ignored if the file also defines it elsewhere.", "Directives") },
         { ".endweak",  new(".endweak", "Ends a \".weak\" block.", "Directives") },
         { ".include",  new(".include \"|\"", "Assembles another source file at this point, as if its lines were here. The path is relative to this file's folder.", "Directives") },
+        { ".binary",   new(".binary \"|\"", "Emits a file's bytes, such as sprites or a character set. \".binary \"font.prg\", 2\" skips the first 2 bytes, and a third value limits how many are used.", "Directives") },
         { ".label",    new(".label | = ", "Declares a named constant - an alternate spelling of \"NAME = value\" ported from other assemblers. Same rules apply.", "Directives") },
         { ".encoding", new(".encoding \"|\"", "Sets how \".byte\"/\".text\" string literals convert characters to bytes, from here to the next \".encoding\": ascii, petscii_upper, petscii_mixed, screencode_upper, screencode_mixed.", "Directives") },
     };

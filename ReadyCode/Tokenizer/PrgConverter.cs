@@ -16,6 +16,7 @@ public class PrgConverter
 
     // Standard C64 BASIC load address
     private const ushort _loadAddress = 0x0801;
+    private const byte _sysToken = 0x9E;
 
     // How much data IsBasicProgram tolerates trailing its 0x0000 end-of-program marker before
     // treating the file as something other than a complete BASIC program - one C64 disk sector's
@@ -305,6 +306,25 @@ public class PrgConverter
         stubLines = lines;
         codeOffset = pos;
         return true;
+    }
+
+    /// <summary>
+    /// Whether an assembled program starts with a BASIC line, so that RUN starts it. This is
+    /// stricter than <see cref="TryDetectBasicStub"/>, which would take some machine code placed at
+    /// $0801 for a BASIC line: the line has to be a SYS, or its link has to point just past its end.
+    /// </summary>
+    /// <param name="data">The .prg data, including its 2-byte load-address header.</param>
+    public bool StartsWithBasicLine(byte[] data)
+    {
+        const int bodyStart = 6; // after the header, the link and the line number
+        if (data.Length <= bodyStart || (data[0] | (data[1] << 8)) != _loadAddress) return false;
+
+        int link = data[2] | (data[3] << 8);
+        int lineEnd = Array.IndexOf(data, (byte)0, bodyStart);
+        if (lineEnd < 0 || link <= _loadAddress) return false;
+
+        int linkPosition = link - _loadAddress + 2;
+        return data[bodyStart] == _sysToken || linkPosition == lineEnd + 1;
     }
 
     /// <summary>

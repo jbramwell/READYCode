@@ -32,10 +32,11 @@ public static class AsmSourceReader
     /// <param name="source">The assembly source text.</param>
     /// <param name="sourcePath">The source's full path, which included files are found from, or null if it was never saved.</param>
     /// <param name="readFile">Reads an included file, or null to read from disk.</param>
-    public static List<ParsedAsmLine> Read(string source, string? sourcePath = null, AsmFileReader? readFile = null)
+    /// <param name="readBinary">Reads a ".binary" file, or null to read from disk.</param>
+    public static List<ParsedAsmLine> Read(string source, string? sourcePath = null, AsmFileReader? readFile = null, AsmBinaryReader? readBinary = null)
     {
         string[] rawLines = SplitLines(source);
-        var files = new AsmIncludeFiles(readFile);
+        var files = new AsmIncludeFiles(readFile, readBinary);
 
         // An ".if" can use a constant defined further down, and which constants exist can itself
         // depend on an ".if". So start from the constants outside every ".if", and repeat until
@@ -62,6 +63,7 @@ public static class AsmSourceReader
         }
 
         ConnectAnonymousLabels(pass.Lines);
+        ReadBinaries(pass.Lines, sourcePath, files);
         return pass.Lines;
     }
 
@@ -223,6 +225,46 @@ public static class AsmSourceReader
         }
     }
 
+    // Gives each ".binary" line the bytes it asks for.
+    private static void ReadBinaries(List<ParsedAsmLine> lines, string? sourcePath, AsmIncludeFiles files)
+    {
+        if (!lines.Exists(l => l.Binary != null)) return;
+
+        var constants = AsmConstants.FindFixed(lines);
+        for (int i = 0; i < lines.Count; i++)
+        {
+            if (lines[i].Binary is not { } binary) continue;
+
+            long offset = 0, length = long.MaxValue;
+            if (!files.TryReadBinary(binary.FileName, lines[i].SourceFile ?? sourcePath, out byte[] contents, out string? error)
+                || binary.Offset?.TryEvaluate(Resolve, out offset, out error) == false
+                || binary.Length?.TryEvaluate(Resolve, out length, out error) == false)
+            {
+                SetError(lines, i, error!);
+                continue;
+            }
+            if (length < 0)
+            {
+                SetError(lines, i, $"'.binary' length {binary.Length!.Text} is {length}, but it can't be negative.");
+                continue;
+            }
+
+            // As in 64tass, asking for more than the file has gives what there is.
+            int start = (int)Math.Clamp(offset < 0 ? contents.Length + offset : offset, 0, contents.Length);
+            int count = (int)Math.Min(length, contents.Length - start);
+            lines[i] = lines[i] with { ByteData = new ArraySegment<byte>(contents, start, count) };
+        }
+
+        bool Resolve(string name, out int constant, out string? resolveError)
+        {
+            resolveError = null;
+            if (constants.TryGetValue(name, out constant)) return true;
+
+            resolveError = $"\"{name}\" can't be used in '.binary', because it isn't a constant with a known number value.";
+            return false;
+        }
+    }
+
     // Reports a problem on a line, unless it already has one.
     private static void SetError(List<ParsedAsmLine> lines, int index, string error)
     {
@@ -275,6 +317,10 @@ public static class AsmSourceReader
                 line = line with { WordData = [.. line.WordData.Select(e => e with { SymbolName = ConnectAny(e.SymbolName), Expression = e.Expression?.RenameSymbols(Connect) })] };
             if (line.ByteSymbols?.Any(e => e.Expression != null || (e.SymbolName != null && IsAnonymousName(e.SymbolName))) == true)
                 line = line with { ByteSymbols = [.. line.ByteSymbols.Select(e => e with { SymbolName = ConnectAny(e.SymbolName), Expression = e.Expression?.RenameSymbols(Connect) })] };
+            if (line.FormattedTexts != null)
+                line = line with { FormattedTexts = [.. line.FormattedTexts.Select(t => t.RenameSymbols(Connect))] };
+            if (line.Origin != null)
+                line = line with { Origin = line.Origin.RenameSymbols(Connect) };
             if (line.Expression != null)
                 line = line with { Expression = line.Expression.RenameSymbols(Connect) };
             if (line.Fill != null)

@@ -105,6 +105,7 @@ public partial class MainWindow
     private async Task LoadOrRunFileAsync(byte[] rawBytes, C64UFileKind kind, string displayName, TransferTarget target, bool run, string? sourcePath = null)
     {
         byte[] prgBytes;
+        ushort? startAddress = null;
         if (kind == C64UFileKind.Asm)
         {
             var result = ViewModel.AssembleSource(DecodeSourceText(rawBytes), sourcePath);
@@ -117,6 +118,7 @@ public partial class MainWindow
             }
 
             prgBytes = result.PrgBytes!;
+            startAddress = result.Origin;
         }
         else
         {
@@ -125,12 +127,12 @@ public partial class MainWindow
 
         if (target == TransferTarget.Vice)
         {
-            if (run) await RunFileOnViceAsync(prgBytes, displayName);
+            if (run) await RunFileOnViceAsync(prgBytes, displayName, startAddress);
             else await LoadFileOnViceAsync(prgBytes, displayName);
         }
         else
         {
-            if (run) await RunFileOnC64UAsync(prgBytes, displayName);
+            if (run) await RunFileOnC64UAsync(prgBytes, displayName, startAddress);
             else await LoadFileOnC64UAsync(prgBytes, displayName);
         }
     }
@@ -156,10 +158,21 @@ public partial class MainWindow
         }
     }
 
+    // Whether a file has to be started by typing SYS, and where to. startAddress is where assembled
+    // source starts, or null for a .prg, which starts at the address it loads at.
+    private static bool NeedsSys(byte[] prgBytes, ushort? startAddress, out ushort origin)
+    {
+        var converter = new PrgConverter();
+        if (startAddress == null) return converter.NeedsSysToRun(prgBytes, out origin);
+
+        origin = startAddress.Value;
+        return !converter.StartsWithBasicLine(prgBytes);
+    }
+
     // Runs a file's bytes on VICE: a native autostart RUN if the bytes have a runnable BASIC
     // entry point of their own, otherwise the same load-then-type-SYS trick RunOnViceAsync uses
     // for a standalone-origin active tab (see PrgConverter.NeedsSysToRun).
-    private async Task RunFileOnViceAsync(byte[] prgBytes, string displayName)
+    private async Task RunFileOnViceAsync(byte[] prgBytes, string displayName, ushort? startAddress)
     {
         if (string.IsNullOrWhiteSpace(ViewModel.Settings.ViceEmulatorPath))
         {
@@ -171,7 +184,7 @@ public partial class MainWindow
         {
             var client = new ViceClient(ViewModel.Settings.ViceMonitorHost, ViewModel.Settings.ViceMonitorPort);
 
-            if (new PrgConverter().NeedsSysToRun(prgBytes, out ushort origin))
+            if (NeedsSys(prgBytes, startAddress, out ushort origin))
             {
                 ViewModel.SetStatus($"Transferring '{displayName}' to VICE…");
                 await client.TransferAsync(ViewModel.Settings.ViceEmulatorPath, prgBytes, displayName, ViewModel.Settings.ViceBringToForeground);
@@ -217,7 +230,7 @@ public partial class MainWindow
 
     // Runs a file's bytes on the C64 Ultimate - see RunFileOnViceAsync for the same reasoning,
     // mirroring RunCurrentProgramAsync's own load_prg-then-typed-SYS trick.
-    private async Task RunFileOnC64UAsync(byte[] prgBytes, string displayName)
+    private async Task RunFileOnC64UAsync(byte[] prgBytes, string displayName, ushort? startAddress)
     {
         if (string.IsNullOrWhiteSpace(ViewModel.Settings.C64UUrl))
         {
@@ -229,7 +242,7 @@ public partial class MainWindow
         {
             var client = new C64UltimateClient();
 
-            if (new PrgConverter().NeedsSysToRun(prgBytes, out ushort origin))
+            if (NeedsSys(prgBytes, startAddress, out ushort origin))
             {
                 ViewModel.SetStatus($"Transferring '{displayName}' to C64 Ultimate…");
                 await client.LoadPrgAsync(ViewModel.Settings.C64UUrl, prgBytes);

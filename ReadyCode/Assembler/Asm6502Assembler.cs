@@ -29,6 +29,10 @@ public class Asm6502Assembler
     private const string _basicStubLine = "10 SYS 2062";
     private const ushort _codeOrigin = 0x080E;
 
+    // How often to try again when a format() text's length changes the addresses written in it.
+    // Two or three times is normal.
+    private const int _maxTextAttempts = 10;
+
     #endregion
 
     #region Public Methods
@@ -49,12 +53,34 @@ public class Asm6502Assembler
     /// </param>
     /// <param name="sourcePath">The source's full path, which ".include" files are found from, or null if it was never saved.</param>
     /// <param name="readFile">Reads an included file, or null to read from disk.</param>
+    /// <param name="readBinary">Reads a ".binary" file, or null to read from disk.</param>
     public AssemblyResult Assemble(
         string source, bool standaloneOutput = false, ushort defaultOriginAddress = 0xC000,
-        string? sourcePath = null, AsmFileReader? readFile = null)
+        string? sourcePath = null, AsmFileReader? readFile = null, AsmBinaryReader? readBinary = null)
     {
-        var parsedLines = AsmSourceReader.Read(source, sourcePath, readFile);
+        var parsedLines = AsmSourceReader.Read(source, sourcePath, readFile, readBinary);
 
+        // A format() text can hold the address of a label that comes after it, so its own length
+        // can move that label. Start with every text empty, and assemble again with the texts that
+        // gives until they stop changing.
+        var texts = new Dictionary<AsmFormattedText, byte[]>();
+        for (int attempt = 1; ; attempt++)
+        {
+            List<ParsedAsmLine> lines = [.. parsedLines.Select(l => AsmFormattedText.Expand(l, texts))];
+            if (AssembleLines(lines, standaloneOutput, defaultOriginAddress, texts, attempt == _maxTextAttempts) is { } result) return result;
+        }
+    }
+
+    #endregion
+
+    #region Private Methods
+
+    // Assembles parsed lines, or returns null if any format() text turned out different from the
+    // one in texts, after updating it there. On the last attempt that's an error instead.
+    private static AssemblyResult? AssembleLines(
+        List<ParsedAsmLine> parsedLines, bool standaloneOutput, ushort defaultOriginAddress,
+        Dictionary<AsmFormattedText, byte[]> texts, bool isLastAttempt)
+    {
         var errors = new List<AssemblyError>();
         var warnings = FindUnusedColonlessLabels(parsedLines);
 
@@ -74,23 +100,25 @@ public class Asm6502Assembler
         var declaredConstants = new HashSet<string>(StringComparer.Ordinal);
         var waitingConstants = new List<(ParsedAsmLine Line, ushort Address)>();
 
-        // Pre-pass: locate an optional ".org" directive. It must be the first thing in the file -
+        // Pre-pass: locate the first ".org" directive, if any. It must be the first thing in the file -
         // before any label, mnemonic, ".byte", or ".word" line - since it retargets where code is
         // placed and (unlike every other directive) changes what gets emitted at the very start
         // of the .prg: a custom origin disables the auto-generated BASIC loader stub entirely,
         // emitting a raw 2-byte load-address header instead (see the end of this method).
+        // Any ".org" after that one moves the code that follows it, in pass 1.
         ushort? customOrigin = null;
+        ParsedAsmLine? firstOrigin = null;
         bool codeSeen = false;
         foreach (var line in parsedLines)
         {
             if (line.Origin != null)
             {
-                if (customOrigin != null)
-                    errors.Add(ErrorAt(line, "Duplicate '.org' directive."));
-                else if (codeSeen)
-                    errors.Add(ErrorAt(line, "'.org' must appear before any code in the file."));
+                firstOrigin = line;
+                if (codeSeen)
+                    errors.Add(ErrorAt(line, "The first '.org' must appear before any code in the file."));
                 else
                     customOrigin = GetOrigin(line, constants, errors);
+                break;
             }
 
             if (line.Label != null || line.Mnemonic != null || line.ByteData != null || line.WordData != null || line.Fill != null)
@@ -111,6 +139,7 @@ public class Asm6502Assembler
         // never depends on a label's resolved value (see TryResolveMode), so this single forward
         // pass is enough - no iterative relaxation is needed.
         ushort address = origin;
+        bool isFull = false;
         foreach (var line in parsedLines)
         {
             // A label gets the current address - on an instruction, a ".byte"/".word" data line
@@ -130,6 +159,17 @@ public class Asm6502Assembler
                 continue;
             }
 
+            if (line.Origin != null)
+            {
+                if (ReferenceEquals(line, firstOrigin)) continue;
+
+                if (TryGetNextOrigin(line.Origin, address, constants, labelAddresses, out ushort moved, out string? originError))
+                    (address, isFull) = (moved, false);
+                else
+                    errors.Add(ErrorAt(line, originError!));
+                continue;
+            }
+
             // Declares no bytes and doesn't advance the address counter.
             if (line.ConstantName != null)
             {
@@ -145,14 +185,14 @@ public class Asm6502Assembler
             if (line.ByteData != null)
             {
                 encoded.Add((line, address, null, 0));
-                address += (ushort)line.ByteData.Count;
+                Advance(line, line.ByteData.Count);
                 continue;
             }
 
             if (line.WordData != null)
             {
                 encoded.Add((line, address, null, 0));
-                address += (ushort)(2 * line.WordData.Count);
+                Advance(line, 2 * line.WordData.Count);
                 continue;
             }
 
@@ -165,7 +205,7 @@ public class Asm6502Assembler
                 }
 
                 encoded.Add((line, address, null, fillLength));
-                address += (ushort)fillLength;
+                Advance(line, fillLength);
                 continue;
             }
 
@@ -178,7 +218,7 @@ public class Asm6502Assembler
             }
 
             encoded.Add((line, address, mode, 0));
-            address += (ushort)mode.InstructionLength();
+            Advance(line, mode.InstructionLength());
         }
 
         // The constants that use a label from further down, now that every label is known. One can
@@ -193,12 +233,44 @@ public class Asm6502Assembler
                 : constantError!));
         }
 
+        // Every address is known now, so see whether the format() texts were right about them.
+        bool textsChanged = false;
+        foreach (var (line, lineAddress, _, _) in encoded)
+        {
+            int textOffset = 0;
+            foreach (var text in line.FormattedTexts ?? [])
+            {
+                byte[] assumed = texts.GetValueOrDefault(text, []);
+                if (!text.TryFormat(SymbolsAt((ushort)(lineAddress + text.Index + textOffset), constants, labelAddresses), out byte[] actual, out string? textError))
+                {
+                    errors.Add(ErrorAt(line, textError!));
+                }
+                else if (!actual.AsSpan().SequenceEqual(assumed))
+                {
+                    texts[text] = actual;
+                    textsChanged = true;
+                    if (isLastAttempt)
+                        errors.Add(ErrorAt(line, "The text from format() can't be worked out, because its length keeps changing the value written in it."));
+                }
+                textOffset += assumed.Length;
+            }
+        }
+        if (textsChanged && !isLastAttempt) return null;
+
+        // The program starts at its first code, which isn't always where the first ".org" is.
+        if (customOrigin != null)
+        {
+            int first = encoded.FindIndex(e => e.Mode != null || e.FillLength > 0 || e.Line.ByteData?.Count > 0 || e.Line.WordData?.Count > 0);
+            if (first >= 0) origin = encoded[first].Address;
+        }
+
         if (errors.Count > 0)
             return new AssemblyResult { Success = false, Errors = errors, Origin = origin, HasExplicitOrigin = customOrigin != null, Labels = NamedLabels(labelAddresses), Constants = constants, ParsedLines = parsedLines, Warnings = warnings };
 
         // Pass 2: emit real bytes, resolving label references now that every address is known.
         var codeBytes = new List<byte>();
         var listingEntries = new List<AsmListingEntry>();
+        var emittedLines = new List<ParsedAsmLine>();
         foreach (var (line, lineAddress, mode, fillLength) in encoded)
         {
             int startIndex = codeBytes.Count;
@@ -274,17 +346,43 @@ public class Asm6502Assembler
             }
 
             if (codeBytes.Count > startIndex)
+            {
+                emittedLines.Add(line);
                 listingEntries.Add(new AsmListingEntry(line.LineNumber, lineAddress, codeBytes.GetRange(startIndex, codeBytes.Count - startIndex), line.SourceFile));
+            }
         }
 
         if (errors.Count > 0)
             return new AssemblyResult { Success = false, Errors = errors, Origin = origin, HasExplicitOrigin = customOrigin != null, Labels = NamedLabels(labelAddresses), Constants = constants, ParsedLines = parsedLines, Warnings = warnings };
 
         byte[] prgBytes;
+        bool hasOverlap = false;
         if (customOrigin != null || standaloneOutput)
         {
-            byte[] header = [(byte)(origin & 0xFF), (byte)((origin >> 8) & 0xFF)];
-            prgBytes = [.. header, .. codeBytes];
+            // A .prg is one block of memory, so it runs from the lowest address used to the
+            // highest, with zeros in any gaps.
+            int start = listingEntries.Count > 0 ? listingEntries.Min(e => e.Address) : origin;
+            int end = listingEntries.Count > 0 ? listingEntries.Max(e => e.Address + e.Bytes.Count) : origin;
+            prgBytes = new byte[2 + end - start];
+            prgBytes[0] = (byte)(start & 0xFF);
+            prgBytes[1] = (byte)(start >> 8);
+
+            var used = new bool[end - start];
+            foreach (var (entry, line) in listingEntries.Zip(emittedLines))
+            {
+                int position = entry.Address - start;
+                if (used.AsSpan(position, entry.Bytes.Count).Contains(true))
+                {
+                    // One warning is enough: when two blocks overlap, most of their lines do.
+                    if (!hasOverlap) warnings.Add(ErrorAt(line, $"This replaces code or data already at ${entry.Address:X4}, because two blocks overlap."));
+                    hasOverlap = true;
+                }
+                for (int i = 0; i < entry.Bytes.Count; i++)
+                {
+                    prgBytes[2 + position + i] = entry.Bytes[i];
+                    used[position + i] = true;
+                }
+            }
         }
         else
         {
@@ -298,6 +396,20 @@ public class Asm6502Assembler
             Labels = NamedLabels(labelAddresses), Constants = constants, ListingEntries = listingEntries, ParsedLines = parsedLines,
             Warnings = warnings,
         };
+
+        // Moves the address past a line's bytes. The last byte of memory can be used, but nothing after it.
+        void Advance(ParsedAsmLine line, int length)
+        {
+            if (length == 0) return;
+            if (isFull || address + length > 0x10000)
+            {
+                errors.Add(ErrorAt(line, "This goes past the end of memory ($FFFF)."));
+                (address, isFull) = (0, false);
+                return;
+            }
+            isFull = address + length == 0x10000;
+            address = unchecked((ushort)(address + length));
+        }
 
         // Works out a constant that depends on code layout, if everything it uses is known by now.
         bool TryAddConstant(ParsedAsmLine line, ushort constantAddress, out string? error)
@@ -313,10 +425,6 @@ public class Asm6502Assembler
             return true;
         }
     }
-
-    #endregion
-
-    #region Private Methods
 
     private static AssemblyError ErrorAt(ParsedAsmLine line, string message) =>
         new(line.LineNumber, message, line.SourceFile, line.MainLineNumber);
@@ -359,7 +467,8 @@ public class Asm6502Assembler
     /// </summary>
     /// <param name="line">The parsed line.</param>
     internal static IEnumerable<string> ExpressionSymbols(ParsedAsmLine line) =>
-        new[] { line.Expression, line.Origin, line.Fill?.Count, line.Fill?.Value, line.Condition }
+        new[] { line.Expression, line.Origin, line.Fill?.Count, line.Fill?.Value, line.Condition, line.Binary?.Offset, line.Binary?.Length }
+            .Concat((line.FormattedTexts ?? []).SelectMany(t => t.Arguments))
             .Concat((line.WordData ?? []).Select(e => e.Expression))
             .Concat((line.ByteSymbols ?? []).Select(e => e.Expression))
             .SelectMany(e => e?.SymbolNames ?? []);
@@ -391,6 +500,33 @@ public class Asm6502Assembler
             if (constants.TryGetValue(name, out constant)) return true;
 
             resolveError = $"The start address can only use numbers and constants, and \"{name}\" isn't a constant with a known number value.";
+            return false;
+        }
+    }
+
+    // The address that an ".org" after the first one moves to. The labels after it depend on it, so
+    // like a ".fill" count it can only use what's already known at that point.
+    private static bool TryGetNextOrigin(
+        AsmExpression expression, ushort address, IReadOnlyDictionary<string, int> constants,
+        IReadOnlyDictionary<string, ushort> labelAddresses, out ushort origin, out string? error)
+    {
+        origin = 0;
+        if (!expression.TryEvaluate(Resolve, out long value, out error)) return false;
+        if (value is < 0 or > 0xFFFF)
+        {
+            error = $"The address {expression.Text} is {value}, which does not fit a 16-bit address (0-65535).";
+            return false;
+        }
+
+        origin = (ushort)value;
+        return true;
+
+        bool Resolve(string name, out int symbolValue, out string? resolveError)
+        {
+            if (TryResolveValue(name, null, 0, null, address, constants, labelAddresses, out symbolValue, out resolveError)) return true;
+
+            string shown = AsmSourceReader.IsAnonymousName(name) ? name[..1] : name;
+            resolveError = $"\"{shown}\" isn't defined before this line, so this address can't be worked out.";
             return false;
         }
     }

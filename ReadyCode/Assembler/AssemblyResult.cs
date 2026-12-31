@@ -34,8 +34,9 @@ public class AssemblyResult
     public IReadOnlyList<AssemblyError> Warnings { get; set; } = [];
 
     /// <summary>
-    /// Gets or sets the address the assembled code starts at: the value given by an ".org"
-    /// directive, or the default fixed origin ($080E) when none was present.
+    /// Gets or sets the address of the program's first code: normally the value given by the first
+    /// ".org" directive, or the default fixed origin ($080E) when none was present. With more than
+    /// one ".org", the .prg can load at a lower address than this.
     /// </summary>
     public ushort Origin { get; set; }
 
