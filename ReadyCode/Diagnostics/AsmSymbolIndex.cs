@@ -96,5 +96,20 @@ public static class AsmSymbolIndex
         return occurrences;
     }
 
+    /// <summary>
+    /// Returns the full name of a symbol as written on a line. It only differs for a "_name" that's
+    /// defined under several labels: "_loop" may stand for "clear._loop".
+    /// </summary>
+    /// <param name="parsedLines">The parsed source lines.</param>
+    /// <param name="lineNumber">The 1-based line of the main file that the name is on.</param>
+    /// <param name="name">The name as written.</param>
+    public static string FullNameAt(IReadOnlyList<ParsedAsmLine> parsedLines, int lineNumber, string name)
+    {
+        if (!name.StartsWith('_')) return name;
+
+        var line = parsedLines.Where(l => l.LineNumber == lineNumber && l.SourceFile == null).Take(1).ToList();
+        return Analyze(line).FirstOrDefault(o => o.Name.EndsWith("." + name, StringComparison.Ordinal)).Name ?? name;
+    }
+
     #endregion
 }

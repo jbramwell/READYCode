@@ -147,6 +147,22 @@ Short branches don't need a named label. As in 64tass, a line can start with `+`
 
 Put the reference in parentheses to add an offset, as in `lda (+)+1`. Anonymous labels aren't listed in the Symbols panel.
 
+A label or constant whose name starts with `_` belongs to the ordinary label above it, so each routine can have its own `_loop` or `_done`:
+
+```
+clear   ldx #0
+_loop   sta $0400,x
+        inx
+        bne _loop
+        rts
+wait    ldx #50
+_loop   dex
+        bne _loop
+        rts
+```
+
+Constants and anonymous labels don't start a new group. When a name is used in more than one routine, the Symbols panel shows which is which, as `clear._loop` and `wait._loop`. That longer form can't be written in the source. A `_name` that's defined only once in the program can be used from anywhere, which 64tass doesn't allow.
+
 Because a mistyped mnemonic in column 1 (`RST` for `RTS`) becomes a label, the editor warns about any three-letter label written without a colon that nothing refers to. The warning appears as a yellow squiggle and in the Errors panel's **Warnings**, and doesn't stop the program assembling. Labels with a colon aren't warned about, since an unused one such as an entry point is usually deliberate.
 
 `<` takes the low byte of a value and `>` the high byte, in instruction operands (`lda #<MSG`, `ldx #>MSG`, `lda (<PTR),y`) and in `.byte` / `.word` data. The operator applies to the whole expression after it: `>START+3` is the high byte of `START+3`, and `>(START+3)` means the same. The result is always below `$100`, so `lda <$C095` uses zero page; an operand that names a label stays absolute, as label operands always do.

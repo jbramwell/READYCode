@@ -5,8 +5,9 @@ namespace ReadyCode.Assembler;
 
 /// <summary>
 /// Turns a whole source file into parsed lines, handling everything that depends on more than one
-/// line: it brings in ".include" files, leaves out code that an ".if" block excludes, marks ".weak" definitions that are
-/// overridden elsewhere, and connects anonymous "+" and "-" references to their labels. Any
+/// line: it brings in ".include" files, leaves out code that an ".if" block excludes, tells apart "_name" labels
+/// that several routines each have, marks ".weak" definitions that are overridden elsewhere, and
+/// connects anonymous "+" and "-" references to their labels. Any
 /// problem found is reported as the <see cref="ParsedAsmLine.Error"/> of the line it is on.
 /// </summary>
 public static class AsmSourceReader
@@ -89,6 +90,7 @@ public static class AsmSourceReader
     {
         var pass = new Pass(files, constants);
         ReadFile(pass, rawLines, sourcePath, null, isWeak: false);
+        SeparateLocalLabels(pass.Lines);
         MarkOverridden(pass.Lines, pass.WeakLines);
         return pass;
     }
@@ -159,6 +161,8 @@ public static class AsmSourceReader
                     break;
             }
 
+            if (IsScopeLabel(line.Label)) pass.Scope = line.Label!;
+
             bool lineIsWeak = isWeak || weakBlocks.Count > 0;
             int index = pass.Lines.Count;
             pass.Lines.Add(line);
@@ -218,6 +222,8 @@ public static class AsmSourceReader
         bool ResolveConstant(string name, out int constant, out string? resolveError)
         {
             resolveError = null;
+            string scope = IsScopeLabel(line.Label) ? line.Label! : pass.Scope;
+            if (IsLocalName(name) && pass.Constants.TryGetValue(QualifiedName(scope, name), out constant)) return true;
             if (pass.Constants.TryGetValue(name, out constant)) return true;
 
             resolveError = $"\"{name}\" can't be used in a condition, because it isn't a constant with a known number value.";
@@ -263,6 +269,92 @@ public static class AsmSourceReader
             resolveError = $"\"{name}\" can't be used in '.binary', because it isn't a constant with a known number value.";
             return false;
         }
+    }
+
+    // Whether a name is local to the ordinary label above it, as in 64tass: "_loop".
+    private static bool IsLocalName(string name) => name.StartsWith('_');
+
+    // Whether a label starts a new group of local names. Constants and "+"/"-" labels don't.
+    private static bool IsScopeLabel(string? label) => label != null && !IsLocalName(label) && !IsAnonymousName(label);
+
+    // The name given to a local label that's defined under more than one label. "." can't be in a
+    // name in the source, so it can't clash with one. Before the first label, a local name is just itself.
+    private static string QualifiedName(string scope, string name) => scope.Length > 0 ? $"{scope}.{name}" : name;
+
+    // Tells apart local names ("_loop") that are defined under more than one label, by putting the
+    // label in front of each: "clear._loop". A name defined under only one label keeps its own
+    // name, and can be used from anywhere. 64tass wouldn't allow that last part, but READYCode did
+    // before it had local names, so existing programs may do it.
+    private static void SeparateLocalLabels(List<ParsedAsmLine> lines)
+    {
+        var scopesByName = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        string scope = string.Empty;
+        foreach (var line in lines)
+        {
+            if (IsScopeLabel(line.Label)) scope = line.Label!;
+            foreach (string? name in new[] { line.Label, line.ConstantName })
+            {
+                if (name == null || !IsLocalName(name)) continue;
+                if (!scopesByName.TryGetValue(name, out var scopes)) scopesByName[name] = scopes = new HashSet<string>(StringComparer.Ordinal);
+                scopes.Add(scope);
+            }
+        }
+
+        if (!scopesByName.Values.Any(s => s.Count > 1)) return;
+
+        scope = string.Empty;
+        for (int i = 0; i < lines.Count; i++)
+        {
+            var line = lines[i];
+            if (IsScopeLabel(line.Label)) scope = line.Label!;
+
+            string? error = null;
+            line = RenameSymbols(line, Connect) with
+            {
+                Label = line.Label != null ? Connect(line.Label) : null,
+                ConstantName = line.ConstantName != null ? Connect(line.ConstantName) : null,
+            };
+            lines[i] = error != null && line.Error == null ? line with { Error = error } : line;
+
+            string Connect(string name)
+            {
+                if (!IsLocalName(name) || !scopesByName.TryGetValue(name, out var scopes) || scopes.Count == 1) return name;
+                if (scopes.Contains(scope)) return QualifiedName(scope, name);
+
+                // One from before the first label is still called just by its name.
+                if (!scopes.Contains(string.Empty))
+                    error ??= scope.Length > 0
+                        ? $"\"{name}\" isn't defined under \"{scope}\". A name starting with \"_\" belongs to the label above it, and \"{name}\" is defined under {scopes.Count} others."
+                        : $"\"{name}\" isn't defined before the first label. A name starting with \"_\" belongs to the label above it, and \"{name}\" is defined under {scopes.Count} of them.";
+                return name;
+            }
+        }
+    }
+
+    // Renames every symbol a line refers to, but not the label or constant it defines.
+    private static ParsedAsmLine RenameSymbols(ParsedAsmLine line, Func<string, string> rename)
+    {
+        if (line.SymbolName != null || line.OffsetSymbolName != null)
+            line = line with { SymbolName = RenameAny(line.SymbolName), OffsetSymbolName = RenameAny(line.OffsetSymbolName) };
+        if (line.WordData?.Any(e => e.Expression != null || e.SymbolName != null) == true)
+            line = line with { WordData = [.. line.WordData.Select(e => e with { SymbolName = RenameAny(e.SymbolName), Expression = e.Expression?.RenameSymbols(rename) })] };
+        if (line.ByteSymbols != null)
+            line = line with { ByteSymbols = [.. line.ByteSymbols.Select(e => e with { SymbolName = RenameAny(e.SymbolName), Expression = e.Expression?.RenameSymbols(rename) })] };
+        if (line.FormattedTexts != null)
+            line = line with { FormattedTexts = [.. line.FormattedTexts.Select(t => t.RenameSymbols(rename))] };
+        if (line.Origin != null)
+            line = line with { Origin = line.Origin.RenameSymbols(rename) };
+        if (line.Expression != null)
+            line = line with { Expression = line.Expression.RenameSymbols(rename) };
+        if (line.Condition != null)
+            line = line with { Condition = line.Condition.RenameSymbols(rename) };
+        if (line.Fill != null)
+            line = line with { Fill = new AsmFill(line.Fill.Count.RenameSymbols(rename), line.Fill.Value?.RenameSymbols(rename)) };
+        if (line.Binary != null)
+            line = line with { Binary = line.Binary with { Offset = line.Binary.Offset?.RenameSymbols(rename), Length = line.Binary.Length?.RenameSymbols(rename) } };
+        return line;
+
+        string? RenameAny(string? name) => name != null ? rename(name) : null;
     }
 
     // Reports a problem on a line, unless it already has one.
@@ -311,24 +403,8 @@ public static class AsmSourceReader
             var line = lines[i];
             string? error = null;
 
-            if (line.SymbolName != null)
-                line = line with { SymbolName = Connect(line.SymbolName) };
-            if (line.WordData?.Any(e => e.Expression != null || (e.SymbolName != null && IsAnonymousName(e.SymbolName))) == true)
-                line = line with { WordData = [.. line.WordData.Select(e => e with { SymbolName = ConnectAny(e.SymbolName), Expression = e.Expression?.RenameSymbols(Connect) })] };
-            if (line.ByteSymbols?.Any(e => e.Expression != null || (e.SymbolName != null && IsAnonymousName(e.SymbolName))) == true)
-                line = line with { ByteSymbols = [.. line.ByteSymbols.Select(e => e with { SymbolName = ConnectAny(e.SymbolName), Expression = e.Expression?.RenameSymbols(Connect) })] };
-            if (line.FormattedTexts != null)
-                line = line with { FormattedTexts = [.. line.FormattedTexts.Select(t => t.RenameSymbols(Connect))] };
-            if (line.Origin != null)
-                line = line with { Origin = line.Origin.RenameSymbols(Connect) };
-            if (line.Expression != null)
-                line = line with { Expression = line.Expression.RenameSymbols(Connect) };
-            if (line.Fill != null)
-                line = line with { Fill = new AsmFill(line.Fill.Count.RenameSymbols(Connect), line.Fill.Value?.RenameSymbols(Connect)) };
-
+            line = RenameSymbols(line, Connect);
             lines[i] = error != null && line.Error == null ? line with { Error = error } : line;
-
-            string? ConnectAny(string? name) => name != null ? Connect(name) : null;
 
             string Connect(string name)
             {
@@ -370,6 +446,9 @@ public static class AsmSourceReader
         public List<bool> WeakLines { get; } = [];
         public bool HasConditions { get; set; }
         public int IncludeCount { get; set; }
+
+        // The ordinary label that local names currently belong to, or empty before the first one.
+        public string Scope { get; set; } = string.Empty;
     }
 
     // The chain of files that led to an included one, and the main file's line that started it.

@@ -628,8 +628,10 @@ public partial class MainWindow
             return;
         }
 
-        var definition = AsmSymbolIndex.Analyze(ViewModel.AssembleForEditing(ViewModel.ActiveTab!).ParsedLines)
-            .FirstOrDefault(o => o.Name == name &&
+        var parsedLines = ViewModel.AssembleForEditing(ViewModel.ActiveTab!).ParsedLines;
+        string fullName = AsmSymbolIndex.FullNameAt(parsedLines, line.LineNumber, name);
+        var definition = AsmSymbolIndex.Analyze(parsedLines)
+            .FirstOrDefault(o => o.Name == fullName &&
                 (o.Kind == AsmSymbolKind.LabelDefinition || o.Kind == AsmSymbolKind.ConstantDefinition));
 
         if (definition.Name == null)

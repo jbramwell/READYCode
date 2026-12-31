@@ -43,7 +43,7 @@ public partial class MainWindow
         {
             tooltipText = DescribeDiagnostic(diagnostic);
         }
-        else if (isAsm ? !TryGetAsmHoverTooltip(lineText, col, _lastAsmResult, out tooltipText)
+        else if (isAsm ? !TryGetAsmHoverTooltip(lineText, line.LineNumber, col, _lastAsmResult, out tooltipText)
                        : !TryGetHoverTooltip(lineText, col, out tooltipText))
         {
             CloseHoverToolTip();
@@ -156,7 +156,7 @@ public partial class MainWindow
     // ("{Mnemonic} - {Description}") takes priority, falling back to a label/constant reference
     // (see TryGetAsmSymbolHoverTooltip) if the word under the cursor isn't a mnemonic. Returns
     // false for comment text, or when nothing recognizable is under the cursor.
-    private static bool TryGetAsmHoverTooltip(string lineText, int col, AssemblyResult? asmResult, out string tooltipText)
+    private static bool TryGetAsmHoverTooltip(string lineText, int lineNumber, int col, AssemblyResult? asmResult, out string tooltipText)
     {
         tooltipText = "";
         if (col < 0 || col > lineText.Length) return false;
@@ -181,7 +181,7 @@ public partial class MainWindow
             }
         }
 
-        return TryGetAsmSymbolHoverTooltip(lineText, col, asmResult, out tooltipText);
+        return TryGetAsmSymbolHoverTooltip(lineText, lineNumber, col, asmResult, out tooltipText);
     }
 
     // Builds the hover tooltip for a label/constant reference at column `col`, showing its
@@ -189,11 +189,12 @@ public partial class MainWindow
     // variable-hover format ("(variable) {type} {name}"). Returns false if `col` isn't on an
     // identifier, or the identifier isn't a currently-resolved label/constant (e.g. it's
     // undefined, or the document currently has assembly errors so nothing resolved).
-    private static bool TryGetAsmSymbolHoverTooltip(string lineText, int col, AssemblyResult? asmResult, out string tooltipText)
+    private static bool TryGetAsmSymbolHoverTooltip(string lineText, int lineNumber, int col, AssemblyResult? asmResult, out string tooltipText)
     {
         tooltipText = "";
         if (asmResult == null) return false;
         if (!TryGetAsmIdentifierAt(lineText, col, out string name)) return false;
+        name = AsmSymbolIndex.FullNameAt(asmResult.ParsedLines, lineNumber, name);
 
         if (asmResult.Labels.TryGetValue(name, out ushort address))
         {
