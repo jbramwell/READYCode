@@ -15,8 +15,7 @@ namespace ReadyCode.Assembler;
 public delegate bool AsmSymbolResolver(string name, out int value, out string? error);
 
 /// <summary>
-/// An arithmetic or logical expression, as used by the ".if" and ".fill" directives, following
-/// 64tass's operators and precedence. From loosest to tightest: "&lt;"/"&gt;" (low/high byte) at
+/// An arithmetic or logical expression, following 64tass's operators and precedence. From loosest to tightest: "&lt;"/"&gt;" (low/high byte) at
 /// the start of an expression, "||", "&amp;&amp;", comparisons, "|", "^", "&amp;", shifts, "+"/"-",
 /// "*"/"/"/"%", unary "-", "+", "~" and "!", and "**". Unlike in C, the bitwise operators bind
 /// tighter than comparisons, so "FLAGS &amp; 1 == 1" tests the bit. A comparison is 1 if true and 0
@@ -111,6 +110,27 @@ public sealed class AsmExpression
             error = $"The value of \"{Text}\" is too large.";
             return false;
         }
+    }
+
+    /// <summary>
+    /// Works out the expression's value, which must fit in 32 bits.
+    /// </summary>
+    /// <param name="resolver">Supplies the value of each symbol.</param>
+    /// <param name="value">The expression's value.</param>
+    /// <param name="error">Why it has no value, when this returns false.</param>
+    /// <returns>Whether the expression has a value.</returns>
+    public bool TryEvaluate(AsmSymbolResolver resolver, out int value, out string? error)
+    {
+        value = 0;
+        if (!TryEvaluate(resolver, out long whole, out error)) return false;
+        if (whole is < int.MinValue or > int.MaxValue)
+        {
+            error = $"The value of \"{Text}\" is too large.";
+            return false;
+        }
+
+        value = (int)whole;
+        return true;
     }
 
     /// <summary>

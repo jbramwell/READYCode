@@ -58,27 +58,21 @@ public class Asm6502Assembler
         var errors = new List<AssemblyError>();
         var warnings = FindUnusedColonlessLabels(parsedLines);
 
-        // Pass 0: collect every "NAME = value" constant declaration whose value is a plain
-        // numeric literal, up front, so - like a label - it can be referenced before or after its
-        // declaration line, and its (already-known) value can be treated exactly like a numeric
-        // literal for zero-page-eligibility purposes in pass 1 below. Case-sensitive (like labels
-        // below) - unlike mnemonics, which are a small fixed vocabulary, symbol names are
-        // user-chosen, and conventionally case-sensitive in real 6502 assemblers so e.g. a
-        // "DELAY" constant and a "delay:" label can coexist as distinct symbols.
+        // Pass 0: work out every constant that doesn't depend on code layout, up front, so - like a
+        // label - it can be referenced before or after its declaration line, and its
+        // (already-known) value can be treated exactly like a numeric literal for
+        // zero-page-eligibility purposes in pass 1 below. Case-sensitive (like labels below) -
+        // unlike mnemonics, which are a small fixed vocabulary, symbol names are user-chosen, and
+        // conventionally case-sensitive in real 6502 assemblers so e.g. a "DELAY" constant and a
+        // "delay:" label can coexist as distinct symbols.
         //
-        // A constant whose value is "*" or another symbol (KickAssembler's ".label" idiom, e.g.
-        // ".label data = *" or ".label datsaucxlo = data+1") depends on code layout - the current
-        // address, or another symbol's - so it can't be resolved yet here; those are instead
-        // resolved during pass 1 below, in file order as the address counter and every earlier
-        // label/constant become known. That does mean such a constant can only reference a symbol
-        // already defined earlier in the file, unlike a plain-literal constant or a label.
-        var constants = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (var line in parsedLines)
-        {
-            if (line.ConstantName == null || line.IsOverridden || line.SymbolName != null || line.ConstantIsCurrentAddress || line.OffsetSymbolName != null) continue;
-            if (!constants.TryAdd(line.ConstantName, line.NumericValue!.Value))
-                errors.Add(ErrorAt(line, $"Duplicate constant \"{line.ConstantName}\"."));
-        }
+        // A constant that uses "*" or a label (e.g. "size = * - start") is resolved during pass 1
+        // below, when the address counter reaches it, or straight after pass 1 if it uses a label
+        // from further down. Until then it's treated as a label is: used as an address, it's
+        // absolute.
+        var constants = AsmConstants.FindFixed(parsedLines);
+        var declaredConstants = new HashSet<string>(StringComparer.Ordinal);
+        var waitingConstants = new List<(ParsedAsmLine Line, ushort Address)>();
 
         // Pre-pass: locate an optional ".org" directive. It must be the first thing in the file -
         // before any label, mnemonic, ".byte", or ".word" line - since it retargets where code is
@@ -89,14 +83,14 @@ public class Asm6502Assembler
         bool codeSeen = false;
         foreach (var line in parsedLines)
         {
-            if (line.OrgAddress != null)
+            if (line.Origin != null)
             {
                 if (customOrigin != null)
                     errors.Add(ErrorAt(line, "Duplicate '.org' directive."));
                 else if (codeSeen)
                     errors.Add(ErrorAt(line, "'.org' must appear before any code in the file."));
                 else
-                    customOrigin = (ushort)line.OrgAddress.Value;
+                    customOrigin = GetOrigin(line, constants, errors);
             }
 
             if (line.Label != null || line.Mnemonic != null || line.ByteData != null || line.WordData != null || line.Fill != null)
@@ -136,18 +130,15 @@ public class Asm6502Assembler
                 continue;
             }
 
-            // A "*"/symbol-referencing constant (see the pass-0 comment above) - resolved now,
-            // against whatever's already known at this exact point in the file. Declares no
-            // bytes and doesn't advance the address counter, same as a plain-literal constant.
-            if (line.ConstantName != null && line.IsOverridden) continue;
-            if (line.ConstantName != null && (line.SymbolName != null || line.ConstantIsCurrentAddress || line.OffsetSymbolName != null))
+            // Declares no bytes and doesn't advance the address counter.
+            if (line.ConstantName != null)
             {
-                if (labelAddresses.ContainsKey(line.ConstantName))
-                    errors.Add(ErrorAt(line, $"\"{line.ConstantName}\" is already defined as a label."));
-                else if (!TryResolveConstantValue(line, constants, labelAddresses, address, out int constValue, out string? constError))
-                    errors.Add(ErrorAt(line, constError!));
-                else if (!constants.TryAdd(line.ConstantName, constValue))
+                if (line.IsOverridden) continue;
+
+                if (!declaredConstants.Add(line.ConstantName))
                     errors.Add(ErrorAt(line, $"Duplicate constant \"{line.ConstantName}\"."));
+                else if (!constants.ContainsKey(line.ConstantName) && !TryAddConstant(line, address, out _))
+                    waitingConstants.Add((line, address));
                 continue;
             }
 
@@ -190,6 +181,18 @@ public class Asm6502Assembler
             address += (ushort)mode.InstructionLength();
         }
 
+        // The constants that use a label from further down, now that every label is known. One can
+        // depend on another, so keep going for as long as that settles any more of them.
+        while (waitingConstants.RemoveAll(c => TryAddConstant(c.Line, c.Address, out _)) > 0) { }
+        var valueless = waitingConstants.Select(c => c.Line.ConstantName!).ToHashSet(StringComparer.Ordinal);
+        foreach (var (line, constantAddress) in waitingConstants)
+        {
+            TryAddConstant(line, constantAddress, out string? constantError);
+            errors.Add(ErrorAt(line, AsmConstants.SymbolNames(line).FirstOrDefault(valueless.Contains) is { } cause
+                ? $"\"{line.ConstantName}\" has no value, because it depends on \"{cause}\", which has none."
+                : constantError!));
+        }
+
         if (errors.Count > 0)
             return new AssemblyResult { Success = false, Errors = errors, Origin = origin, HasExplicitOrigin = customOrigin != null, Labels = NamedLabels(labelAddresses), Constants = constants, ParsedLines = parsedLines, Warnings = warnings };
 
@@ -211,7 +214,7 @@ public class Asm6502Assembler
                     // "*" is the address of the entry itself, as it is in ".word".
                     foreach (var entry in line.ByteSymbols ?? [])
                     {
-                        if (!TryResolveValue(entry.SymbolName, null, entry.SymbolOffset, (ushort)(lineAddress + entry.Index), constants, labelAddresses, out int symbolValue, out string? symbolError))
+                        if (!TryResolveValue(entry.SymbolName, null, entry.SymbolOffset, entry.Expression, (ushort)(lineAddress + entry.Index), constants, labelAddresses, out int symbolValue, out string? symbolError))
                         {
                             errors.Add(ErrorAt(line, symbolError!));
                             continue;
@@ -222,9 +225,9 @@ public class Asm6502Assembler
                             errors.Add(ErrorAt(line, $"{entry.Directive} value {entry.Text} is {symbolValue} (${symbolValue:X}), which doesn't fit a byte (0-255). Use <{entry.Text} or >{entry.Text} for its low or high byte."));
                             continue;
                         }
-                        if (symbolValue is < 0 or > 0xFFFF)
+                        if (symbolValue is < short.MinValue or > 0xFFFF)
                         {
-                            errors.Add(ErrorAt(line, $"{entry.Directive} value {entry.Text} is {symbolValue}, which doesn't fit 16 bits (0-65535)."));
+                            errors.Add(ErrorAt(line, $"{entry.Directive} value {entry.Text} is the low or high byte of {symbolValue}, which doesn't fit 16 bits (-32768 to 65535)."));
                             continue;
                         }
 
@@ -244,7 +247,7 @@ public class Asm6502Assembler
                 {
                     foreach (var entry in line.WordData!)
                     {
-                        if (!TryResolveValue(entry.SymbolName, entry.NumericValue, entry.SymbolOffset, lineAddress, constants, labelAddresses, out int wordValue, out string? wordError))
+                        if (!TryResolveValue(entry.SymbolName, entry.NumericValue, entry.SymbolOffset, entry.Expression, lineAddress, constants, labelAddresses, out int wordValue, out string? wordError))
                         {
                             errors.Add(ErrorAt(line, wordError!));
                             continue;
@@ -295,6 +298,20 @@ public class Asm6502Assembler
             Labels = NamedLabels(labelAddresses), Constants = constants, ListingEntries = listingEntries, ParsedLines = parsedLines,
             Warnings = warnings,
         };
+
+        // Works out a constant that depends on code layout, if everything it uses is known by now.
+        bool TryAddConstant(ParsedAsmLine line, ushort constantAddress, out string? error)
+        {
+            if (labelAddresses.ContainsKey(line.ConstantName!))
+            {
+                error = $"\"{line.ConstantName}\" is already defined as a label.";
+                return false;
+            }
+
+            if (!AsmConstants.TryEvaluate(line, SymbolsAt(constantAddress, constants, labelAddresses), out int value, out error)) return false;
+            constants.Add(line.ConstantName!, value);
+            return true;
+        }
     }
 
     #endregion
@@ -318,7 +335,7 @@ public class Asm6502Assembler
             foreach (var entry in line.WordData ?? [])
                 if (entry.SymbolName != null) referenced.Add(entry.SymbolName);
             foreach (var entry in line.ByteSymbols ?? [])
-                referenced.Add(entry.SymbolName);
+                if (entry.SymbolName != null) referenced.Add(entry.SymbolName);
             foreach (string name in ExpressionSymbols(line))
                 referenced.Add(name);
         }
@@ -338,11 +355,45 @@ public class Asm6502Assembler
     }
 
     /// <summary>
-    /// The names of the symbols used in a line's ".fill" or ".if" expressions.
+    /// The names of the symbols used in any <see cref="AsmExpression"/> on a line.
     /// </summary>
     /// <param name="line">The parsed line.</param>
     internal static IEnumerable<string> ExpressionSymbols(ParsedAsmLine line) =>
-        new[] { line.Fill?.Count, line.Fill?.Value, line.Condition }.SelectMany(e => e?.SymbolNames ?? []);
+        new[] { line.Expression, line.Origin, line.Fill?.Count, line.Fill?.Value, line.Condition }
+            .Concat((line.WordData ?? []).Select(e => e.Expression))
+            .Concat((line.ByteSymbols ?? []).Select(e => e.Expression))
+            .SelectMany(e => e?.SymbolNames ?? []);
+
+    // Supplies the value of any symbol, with "*" as the given address.
+    private static AsmSymbolResolver SymbolsAt(
+        ushort address, IReadOnlyDictionary<string, int> constants, IReadOnlyDictionary<string, ushort> labelAddresses) =>
+        (string name, out int value, out string? error) =>
+            TryResolveValue(name, null, 0, null, address, constants, labelAddresses, out value, out error);
+
+    // The address an ".org" or "* =" asks for, or 0 after reporting why it isn't one.
+    private static ushort GetOrigin(ParsedAsmLine line, IReadOnlyDictionary<string, int> constants, List<AssemblyError> errors)
+    {
+        if (!line.Origin!.TryEvaluate(Resolve, out int value, out string? error))
+        {
+            errors.Add(ErrorAt(line, error!));
+            return 0;
+        }
+        if (value is < 0 or > 0xFFFF)
+        {
+            errors.Add(ErrorAt(line, $"The start address {line.Origin.Text} is {value}, which does not fit a 16-bit address (0-65535)."));
+            return 0;
+        }
+        return (ushort)value;
+
+        bool Resolve(string name, out int constant, out string? resolveError)
+        {
+            resolveError = null;
+            if (constants.TryGetValue(name, out constant)) return true;
+
+            resolveError = $"The start address can only use numbers and constants, and \"{name}\" isn't a constant with a known number value.";
+            return false;
+        }
+    }
 
     // Works out how many bytes a ".fill" emits. Every address after it depends on this, so it can
     // only use what's already known in pass 1: constants, "*", and labels from earlier lines.
@@ -369,7 +420,7 @@ public class Asm6502Assembler
 
         bool Resolve(string name, out int value, out string? resolveError)
         {
-            if (TryResolveValue(name, null, 0, address, constants, labelAddresses, out value, out resolveError)) return true;
+            if (TryResolveValue(name, null, 0, null, address, constants, labelAddresses, out value, out resolveError)) return true;
 
             string shown = AsmSourceReader.IsAnonymousName(name) ? name[..1] : name;
             resolveError = $"\"{shown}\" isn't defined before this line, so the size of '.fill' can't be worked out.";
@@ -386,7 +437,7 @@ public class Asm6502Assembler
         error = null;
         if (fill.Value == null) return true;
 
-        if (!fill.Value.TryEvaluate(Resolve, out long whole, out error)) return false;
+        if (!fill.Value.TryEvaluate(SymbolsAt(address, constants, labelAddresses), out long whole, out error)) return false;
         if (whole is < 0 or > 0xFF)
         {
             error = $"'.fill' value {fill.Value.Text} is {whole}, which doesn't fit a byte (0-255).";
@@ -395,9 +446,6 @@ public class Asm6502Assembler
 
         value = (byte)whole;
         return true;
-
-        bool Resolve(string name, out int symbolValue, out string? resolveError) =>
-            TryResolveValue(name, null, 0, address, constants, labelAddresses, out symbolValue, out resolveError);
     }
 
     // Anonymous "+" and "-" labels have only internal names, which mean nothing outside this class.
@@ -484,10 +532,18 @@ public class Asm6502Assembler
                 // A known constant's value (plus any "+N" offset) is substituted here exactly
                 // like a literal; only an unresolved label reference (not yet a known value) is
                 // forced absolute.
-                bool isDeferredLabel = line.SymbolName != null && !constants.ContainsKey(line.SymbolName);
+                bool isDeferredLabel = line.Expression != null
+                    ? !line.Expression.SymbolNames.All(constants.ContainsKey)
+                    : line.SymbolName != null && !constants.ContainsKey(line.SymbolName);
                 int? effectiveValue = line.SymbolName != null && constants.TryGetValue(line.SymbolName, out int constValue)
                     ? AsmLineParser.ApplyBytePart(constValue + line.SymbolOffset, line.OperandPart)
                     : line.NumericValue;
+                if (line.Expression != null && !isDeferredLabel)
+                {
+                    if (!line.Expression.TryEvaluate((string name, out int v, out string? e) => { e = null; return constants.TryGetValue(name, out v); }, out int result, out error))
+                        return false;
+                    effectiveValue = AsmLineParser.ApplyBytePart(result, line.OperandPart);
+                }
 
                 if (line.SizeOverride == AddressSizeOverride.Absolute)
                 {
@@ -570,7 +626,7 @@ public class Asm6502Assembler
                 return;
 
             case AddressingMode.Relative:
-                if (!TryResolveValue(line.SymbolName, line.NumericValue, line.SymbolOffset, lineAddress, constants, labelAddresses, out int target, out string? targetError))
+                if (!TryResolveValue(line.SymbolName, line.NumericValue, line.SymbolOffset, line.Expression, lineAddress, constants, labelAddresses, out int target, out string? targetError))
                 {
                     errors.Add(ErrorAt(line, targetError!));
                     return;
@@ -588,7 +644,7 @@ public class Asm6502Assembler
                 return;
 
             case AddressingMode.Immediate:
-                if (!TryResolveValue(line.SymbolName, line.NumericValue, line.SymbolOffset, lineAddress, constants, labelAddresses, out int immValue, out string? immError))
+                if (!TryResolveValue(line.SymbolName, line.NumericValue, line.SymbolOffset, line.Expression, lineAddress, constants, labelAddresses, out int immValue, out string? immError))
                 {
                     errors.Add(ErrorAt(line, immError!));
                     return;
@@ -604,13 +660,14 @@ public class Asm6502Assembler
                     _ => immValue,
                 };
 
-                if (line.Form == OperandForm.Immediate && maskedValue is < 0 or > 0xFF)
+                // As in 64tass, a small negative number is stored as its two's complement byte.
+                if (line.Form == OperandForm.Immediate && maskedValue is < -128 or > 0xFF)
                 {
                     errors.Add(ErrorAt(line, $"Value {maskedValue} does not fit an 8-bit operand (0-255)."));
                     return;
                 }
 
-                codeBytes.Add((byte)maskedValue);
+                codeBytes.Add(unchecked((byte)maskedValue));
                 return;
 
             case AddressingMode.ZeroPage:
@@ -618,7 +675,7 @@ public class Asm6502Assembler
             case AddressingMode.ZeroPageY:
             case AddressingMode.IndirectX:
             case AddressingMode.IndirectY:
-                if (!TryResolveValue(line.SymbolName, line.NumericValue, line.SymbolOffset, lineAddress, constants, labelAddresses, out int byteValue, out string? byteError))
+                if (!TryResolveValue(line.SymbolName, line.NumericValue, line.SymbolOffset, line.Expression, lineAddress, constants, labelAddresses, out int byteValue, out string? byteError))
                 {
                     errors.Add(ErrorAt(line, byteError!));
                     return;
@@ -638,7 +695,7 @@ public class Asm6502Assembler
             case AddressingMode.AbsoluteX:
             case AddressingMode.AbsoluteY:
             case AddressingMode.Indirect:
-                if (!TryResolveValue(line.SymbolName, line.NumericValue, line.SymbolOffset, lineAddress, constants, labelAddresses, out int wordValue, out string? wordError))
+                if (!TryResolveValue(line.SymbolName, line.NumericValue, line.SymbolOffset, line.Expression, lineAddress, constants, labelAddresses, out int wordValue, out string? wordError))
                 {
                     errors.Add(ErrorAt(line, wordError!));
                     return;
@@ -667,10 +724,13 @@ public class Asm6502Assembler
     // (rather than a whole ParsedAsmLine) so both instruction operands and ".word" entries
     // (AsmWordEntry) can share this exact resolution logic.
     private static bool TryResolveValue(
-        string? symbolName, int? numericValue, int symbolOffset, ushort currentAddress,
+        string? symbolName, int? numericValue, int symbolOffset, AsmExpression? expression, ushort currentAddress,
         IReadOnlyDictionary<string, int> constants, IReadOnlyDictionary<string, ushort> labelAddresses,
         out int value, out string? error)
     {
+        if (expression != null)
+            return expression.TryEvaluate(SymbolsAt(currentAddress, constants, labelAddresses), out value, out error);
+
         error = null;
 
         if (symbolName == "*")
@@ -699,50 +759,6 @@ public class Asm6502Assembler
         }
 
         value = numericValue ?? 0;
-        return true;
-    }
-
-    // Resolves a "*"/symbol-referencing constant's value (see the pass-0 comment above it in
-    // Assemble), against whatever's already resolved at this exact point in pass 1: the current
-    // address counter for "*", or - via the exact same lookup a regular operand uses - an
-    // earlier constant's or label's value for a symbol reference. The base term (SymbolName/
-    // ConstantIsCurrentAddress/NumericValue) is resolved first; an OffsetSymbolName term (e.g.
-    // the "start" in "size = * - start") is then resolved the same way and added or subtracted
-    // per OffsetIsNegative, taking priority over a plain-integer SymbolOffset when present -
-    // AsmLineParser only ever sets one or the other, never both.
-    private static bool TryResolveConstantValue(
-        ParsedAsmLine line, IReadOnlyDictionary<string, int> constants, IReadOnlyDictionary<string, ushort> labelAddresses,
-        ushort currentAddress, out int value, out string? error)
-    {
-        value = 0;
-
-        int baseValue;
-        if (line.ConstantIsCurrentAddress)
-        {
-            baseValue = currentAddress;
-            error = null;
-        }
-        else if (line.SymbolName != null)
-        {
-            if (!TryResolveValue(line.SymbolName, null, 0, currentAddress, constants, labelAddresses, out baseValue, out error))
-                return false;
-        }
-        else
-        {
-            baseValue = line.NumericValue!.Value;
-            error = null;
-        }
-
-        if (line.OffsetSymbolName == null)
-        {
-            value = baseValue + line.SymbolOffset;
-            return true;
-        }
-
-        if (!TryResolveValue(line.OffsetSymbolName, null, 0, currentAddress, constants, labelAddresses, out int offsetValue, out error))
-            return false;
-
-        value = line.OffsetIsNegative ? baseValue - offsetValue : baseValue + offsetValue;
         return true;
     }
 

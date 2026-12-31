@@ -74,7 +74,8 @@ public enum AddressSizeOverride
 /// <param name="SymbolOffset">A constant integer added to <paramref name="SymbolName"/>'s resolved value (e.g. the "+1" in "msgptr+1"), 0 if none.</param>
 /// <param name="Text">The entry as written (e.g. "LABEL+1"), for error messages; null if unknown.</param>
 /// <param name="Part">For a symbol, whether "&lt;" or "&gt;" takes its low or high byte. A number's part is already applied to <paramref name="NumericValue"/>.</param>
-public sealed record AsmWordEntry(int? NumericValue, string? SymbolName, int SymbolOffset = 0, string? Text = null, AsmBytePart Part = AsmBytePart.Whole);
+/// <param name="Expression">The entry's value if it needs more than a symbol and an offset (e.g. "LABEL+WIDTH*2"), in place of the above; null otherwise.</param>
+public sealed record AsmWordEntry(int? NumericValue, string? SymbolName, int SymbolOffset = 0, string? Text = null, AsmBytePart Part = AsmBytePart.Whole, AsmExpression? Expression = null);
 
 /// <summary>Which part of a value an operand or a ".byte" / ".word" entry takes.</summary>
 public enum AsmBytePart
@@ -94,12 +95,14 @@ public enum AsmBytePart
 /// value is known. Its byte in <see cref="ParsedAsmLine.ByteData"/> is a placeholder 0 until then.
 /// </summary>
 /// <param name="Index">The entry's position in <see cref="ParsedAsmLine.ByteData"/>.</param>
-/// <param name="SymbolName">The symbol (a constant or label, or "*").</param>
+/// <param name="SymbolName">The symbol (a constant or label, or "*"), or null if there's an <paramref name="Expression"/>.</param>
 /// <param name="SymbolOffset">A constant added to the symbol's value (e.g. the "+1" in "MSGPTR+1"), 0 if none.</param>
 /// <param name="Part">Which byte of the value to emit.</param>
 /// <param name="Text">The entry as written, for error messages.</param>
 /// <param name="Directive">The directive the entry is on (".byte", ".text" or ".null"), for error messages.</param>
-public sealed record AsmByteSymbol(int Index, string SymbolName, int SymbolOffset, AsmBytePart Part, string Text, string Directive = ".byte");
+/// <param name="Expression">The entry's value if it needs more than a symbol and an offset (e.g. "WIDTH*2"); null otherwise.</param>
+public sealed record AsmByteSymbol(
+    int Index, string? SymbolName, int SymbolOffset, AsmBytePart Part, string Text, string Directive = ".byte", AsmExpression? Expression = null);
 
 /// <summary>A directive that opens, divides or closes a block of lines.</summary>
 public enum AsmBlockDirective
@@ -159,7 +162,7 @@ public sealed record AsmFill(AsmExpression Count, AsmExpression? Value);
 /// </param>
 /// <param name="ConstantName">The name being defined, for a "NAME = value"/".label" constant declaration line, or null otherwise.</param>
 /// <param name="ByteData">The literal bytes to emit, for a ".byte" or ".text" directive line, or null otherwise.</param>
-/// <param name="OrgAddress">The requested origin address, for an ".org" directive line, or null otherwise.</param>
+/// <param name="Origin">The requested origin address, for an ".org" or "* =" line, or null otherwise. It can only use constants.</param>
 /// <param name="WordData">The literal-or-symbolic 16-bit entries to emit, for a ".word" directive line, or null otherwise.</param>
 /// <param name="ConstantIsCurrentAddress">
 /// True when a constant declaration's value (or its base term, if an <paramref name="OffsetSymbolName"/>
@@ -223,6 +226,12 @@ public sealed record AsmFill(AsmExpression Count, AsmExpression? Value);
 /// For a line in an included file, the line of the main file whose ".include" brought it in,
 /// directly or through another file. 0 for a line of the main file itself.
 /// </param>
+/// <param name="Expression">
+/// The value of an instruction's operand or of a constant, when it needs more than a symbol and an
+/// offset (e.g. "SCREEN+40*2"). <paramref name="NumericValue"/> and <paramref name="SymbolName"/>
+/// are then null. An expression of plain numbers is worked out while parsing, so it has a
+/// <paramref name="NumericValue"/> instead.
+/// </param>
 public sealed record ParsedAsmLine(
     int LineNumber,
     string? Label,
@@ -234,7 +243,7 @@ public sealed record ParsedAsmLine(
     string? ConstantName = null,
     IReadOnlyList<byte>? ByteData = null,
     int SymbolOffset = 0,
-    int? OrgAddress = null,
+    AsmExpression? Origin = null,
     IReadOnlyList<AsmWordEntry>? WordData = null,
     bool ConstantIsCurrentAddress = false,
     string? OffsetSymbolName = null,
@@ -251,7 +260,8 @@ public sealed record ParsedAsmLine(
     bool IsOverridden = false,
     string? IncludeName = null,
     string? SourceFile = null,
-    int MainLineNumber = 0);
+    int MainLineNumber = 0,
+    AsmExpression? Expression = null);
 
 /// <summary>
 /// Parses a single line of 6502 assembly source into its label, mnemonic, and operand shape.
@@ -414,42 +424,27 @@ public class AsmLineParser
         if (code.Length == 0)
             return new ParsedAsmLine(lineNumber, label, null, OperandForm.None, null, null, null);
 
-        // ".org" directive (e.g. .org $2000) - sets the assembly origin. Only a single numeric
-        // literal is accepted (a symbol reference is nonsensical here, since a label's own
-        // address depends on the origin). Checked before the mnemonic/operand split below since
-        // it isn't a real mnemonic.
-        if (IsDirective(code, ".org", out string orgArgs))
+        // ".org" directive (e.g. .org $2000) - sets the assembly origin - or "* = value" (e.g.
+        // "* = $c000"), an alternate spelling ported from assemblers (KickAssembler and 64tass
+        // among them) that use "*" for the current program counter. Asm6502Assembler works out the
+        // address, which can use constants but no labels (since a label's own address depends on
+        // the origin), and enforces that it's the first thing in the file. Checked before the
+        // mnemonic/operand split below since it isn't a real mnemonic.
+        string? originName = null;
+        if (IsDirective(code, ".org", out string originArgs))
         {
-            if (!TryParseValue(orgArgs, out int orgValue, out string? orgSymbol, out _) || orgSymbol != null)
-                return new ParsedAsmLine(lineNumber, label, null, OperandForm.None, null, null,
-                    $"'.org' value \"{orgArgs}\" must be a numeric literal.");
-            if (orgValue is < 0 or > 0xFFFF)
-                return new ParsedAsmLine(lineNumber, label, null, OperandForm.None, null, null,
-                    $"'.org' value {orgValue} does not fit a 16-bit address (0-65535).");
-
-            return new ParsedAsmLine(lineNumber, label, null, OperandForm.None, null, null, null, OrgAddress: orgValue);
+            originName = ".org";
         }
-
-        // "* = value" (e.g. "* = $c000") - an alternate spelling of ".org value", ported from
-        // assemblers (KickAssembler among them) that use "*" for the current program counter and
-        // let assigning straight to it retarget the origin. Same rules as ".org": a numeric
-        // literal only, and Asm6502Assembler enforces it must be the first thing in the file (it
-        // reads the exact same OrgAddress field, so both spellings share that check for free).
-        if (code.StartsWith('*'))
+        else if (code.StartsWith('*') && code[1..].TrimStart().StartsWith('='))
         {
-            string afterStar = code[1..].TrimStart();
-            if (afterStar.StartsWith('='))
-            {
-                string starOrgArgs = afterStar[1..].Trim();
-                if (!TryParseValue(starOrgArgs, out int starOrgValue, out string? starOrgSymbol, out _) || starOrgSymbol != null)
-                    return new ParsedAsmLine(lineNumber, label, null, OperandForm.None, null, null,
-                        $"'* =' value \"{starOrgArgs}\" must be a numeric literal.");
-                if (starOrgValue is < 0 or > 0xFFFF)
-                    return new ParsedAsmLine(lineNumber, label, null, OperandForm.None, null, null,
-                        $"'* =' value {starOrgValue} does not fit a 16-bit address (0-65535).");
-
-                return new ParsedAsmLine(lineNumber, label, null, OperandForm.None, null, null, null, OrgAddress: starOrgValue);
-            }
+            originName = "* =";
+            originArgs = code[(code.IndexOf('=') + 1)..].Trim();
+        }
+        if (originName != null)
+        {
+            return AsmExpression.TryParse(originArgs, out AsmExpression? originValue, out string? originError)
+                ? new ParsedAsmLine(lineNumber, label, null, OperandForm.None, null, null, null, Origin: originValue)
+                : new ParsedAsmLine(lineNumber, label, null, OperandForm.None, null, null, $"'{originName}' value \"{originArgs}\" isn't an address. {originError}");
         }
 
         // ".encoding \"mode\"" (KickAssembler-style, e.g. .encoding "petscii_mixed") - changes how
@@ -553,62 +548,21 @@ public class AsmLineParser
 
         // "NAME = value" constant declaration (e.g. "chrout = $ffd2") - checked before the
         // mnemonic/operand split below, since without this check the '=' would otherwise be
-        // mis-parsed as a nonsensical operand on a bogus "chrout" mnemonic. The value's base term
-        // can be a plain numeric literal, a reference to another symbol, or "*" for the current
-        // program counter (e.g. ".label data = *"); an optional "+"/"-" offset term follows the
-        // same three shapes, so "data+1", "*+1", and "size = * - start" are all valid.
-        // Asm6502Assembler resolves which of these it actually is - a symbol/"*" base or offset
-        // needs to know code layout, a plain literal doesn't.
+        // mis-parsed as a nonsensical operand on a bogus "chrout" mnemonic. The value can be any
+        // expression, including "*" for the current program counter (e.g. "size = * - start");
+        // AsmConstants works it out.
         var constMatch = _constantPattern.Match(code);
         if (constMatch.Success)
         {
             string constName = constMatch.Groups[1].Value;
             string valueText = constMatch.Groups[2].Value.Trim();
 
-            if (!TrySplitExpressionTerms(valueText, out string baseText, out string? offsetText, out bool offsetIsNegative))
-                return new ParsedAsmLine(lineNumber, label, null, OperandForm.None, null, null,
-                    $"Malformed constant value \"{valueText}\".");
+            var declaration = new ParsedAsmLine(lineNumber, label, null, OperandForm.None, null, null, null, ConstantName: constName);
+            if (TryParseSimpleConstant(declaration, valueText, out ParsedAsmLine simple)) return simple;
 
-            bool baseIsCurrentAddress = baseText == "*";
-            int? baseNumeric = null;
-            string? baseSymbol = null;
-            if (!baseIsCurrentAddress)
-            {
-                if (!TryParseValue(baseText, out int parsedBase, out baseSymbol, out _))
-                    return new ParsedAsmLine(lineNumber, label, null, OperandForm.None, null, null,
-                        $"Malformed constant value \"{valueText}\".");
-                baseNumeric = baseSymbol == null ? parsedBase : null;
-            }
-
-            int literalOffset = 0;
-            string? offsetSymbol = null;
-            if (offsetText != null)
-            {
-                if (offsetText == "*" || _symbolPattern.IsMatch(offsetText))
-                {
-                    offsetSymbol = offsetText;
-                }
-                else if (int.TryParse(offsetIsNegative ? $"-{offsetText}" : offsetText, out int parsedOffset))
-                {
-                    literalOffset = parsedOffset;
-                }
-                else
-                {
-                    return new ParsedAsmLine(lineNumber, label, null, OperandForm.None, null, null,
-                        $"Malformed constant value \"{valueText}\".");
-                }
-            }
-
-            // A plain literal base with no symbol/"*" anywhere folds the whole expression into a
-            // single resolved number right here, exactly like before - everything else (a "*"
-            // /symbol base, or a "*"/symbol offset) is deferred to Asm6502Assembler's pass 1,
-            // since it depends on code layout.
-            if (!baseIsCurrentAddress && baseSymbol == null && offsetSymbol == null)
-                return new ParsedAsmLine(lineNumber, label, null, OperandForm.None, baseNumeric!.Value + literalOffset, null, null, ConstantName: constName);
-
-            return new ParsedAsmLine(lineNumber, label, null, OperandForm.None, baseNumeric, baseSymbol, null,
-                ConstantName: constName, SymbolOffset: literalOffset, ConstantIsCurrentAddress: baseIsCurrentAddress,
-                OffsetSymbolName: offsetSymbol, OffsetIsNegative: offsetSymbol != null && offsetIsNegative);
+            return TryParseExpression(valueText, out int? constValue, out AsmExpression? constExpression, out string? constError)
+                ? declaration with { NumericValue = constValue, Expression = constExpression }
+                : new ParsedAsmLine(lineNumber, label, null, OperandForm.None, null, null, $"Malformed constant value \"{valueText}\". {constError}");
         }
 
         int sp = code.IndexOfAny(_whitespaceChars);
@@ -635,6 +589,66 @@ public class AsmLineParser
         return overrideError != null
             ? new ParsedAsmLine(lineNumber, label, mnemonic, OperandForm.None, null, null, overrideError)
             : parsed with { SizeOverride = sizeOverride, SizeOverrideText = overrideText };
+    }
+
+    // Parses the common forms of a constant's value: a number, a symbol or "*", optionally plus or
+    // minus another. Anything else is left for TryParseExpression.
+    private static bool TryParseSimpleConstant(ParsedAsmLine declaration, string valueText, out ParsedAsmLine parsed)
+    {
+        parsed = declaration;
+        if (!TrySplitExpressionTerms(valueText, out string baseText, out string? offsetText, out bool offsetIsNegative)) return false;
+
+        bool baseIsCurrentAddress = baseText == "*";
+        int? baseNumeric = null;
+        string? baseSymbol = null;
+        if (!baseIsCurrentAddress)
+        {
+            if (!TryParseValue(baseText, out int parsedBase, out baseSymbol, out _)) return false;
+            baseNumeric = baseSymbol == null ? parsedBase : null;
+        }
+
+        int literalOffset = 0;
+        string? offsetSymbol = null;
+        if (offsetText != null)
+        {
+            if (offsetText == "*" || _symbolPattern.IsMatch(offsetText))
+                offsetSymbol = offsetText;
+            else if (int.TryParse(offsetIsNegative ? $"-{offsetText}" : offsetText, out int parsedOffset))
+                literalOffset = parsedOffset;
+            else
+                return false;
+        }
+
+        parsed = !baseIsCurrentAddress && baseSymbol == null && offsetSymbol == null
+            ? declaration with { NumericValue = baseNumeric!.Value + literalOffset }
+            : declaration with
+            {
+                NumericValue = baseNumeric, SymbolName = baseSymbol, SymbolOffset = literalOffset,
+                ConstantIsCurrentAddress = baseIsCurrentAddress, OffsetSymbolName = offsetSymbol,
+                OffsetIsNegative = offsetSymbol != null && offsetIsNegative,
+            };
+        return true;
+    }
+
+    // Parses a value that isn't just a symbol and an offset. One made only of numbers is worked
+    // out now, so it behaves exactly like a number written out; otherwise the expression is
+    // returned, for the assembler to work out once its symbols are known.
+    private static bool TryParseExpression(string text, out int? value, out AsmExpression? expression, out string? error)
+    {
+        value = null;
+        if (!AsmExpression.TryParse(text, out expression, out error)) return false;
+        if (expression!.SymbolNames.Any()) return true;
+
+        bool known = expression.TryEvaluate(NoSymbols, out int number, out error);
+        expression = null;
+        value = number;
+        return known;
+
+        static bool NoSymbols(string name, out int symbolValue, out string? symbolError)
+        {
+            (symbolValue, symbolError) = (0, null);
+            return false;
+        }
     }
 
     // Everything after the mnemonic (and after any size override, which ParseLine has already
@@ -667,11 +681,16 @@ public class AsmLineParser
         }
 
         Match m;
-        if ((m = _indirectYPattern.Match(operand)).Success)
+        // Parentheses only mean indirect if they go around the whole address: "(A+1)*(B+1)" is
+        // just a value.
+        int closing = operand.StartsWith('(') ? FindClosingParen(operand) : -1;
+        string afterClosing = closing >= 0 ? operand[(closing + 1)..].TrimStart() : string.Empty;
+        bool isIndirect = closing >= 0 && (afterClosing.Length == 0 || afterClosing.StartsWith(','));
+        if (isIndirect && (m = _indirectYPattern.Match(operand)).Success)
             return ResolveInner(lineNumber, label, mnemonic, OperandForm.IndirectY, m.Groups[1].Value);
-        if ((m = _indirectXPattern.Match(operand)).Success)
+        if (isIndirect && (m = _indirectXPattern.Match(operand)).Success)
             return ResolveInner(lineNumber, label, mnemonic, OperandForm.IndirectX, m.Groups[1].Value);
-        if ((m = _indirectAbsPattern.Match(operand)).Success)
+        if (isIndirect && (m = _indirectAbsPattern.Match(operand)).Success)
             return ResolveInner(lineNumber, label, mnemonic, OperandForm.IndirectAbsolute, m.Groups[1].Value);
         if ((m = _indexedPattern.Match(operand)).Success)
         {
@@ -722,11 +741,15 @@ public class AsmLineParser
         if (form is not (OperandForm.Immediate or OperandForm.ImmediateLowByte or OperandForm.ImmediateHighByte))
             innerText = StripByteOperator(innerText, out part);
 
-        if (!TrySplitOffset(innerText, out string baseText, out int offset))
-            return new ParsedAsmLine(lineNumber, label, mnemonic, OperandForm.None, null, null, $"Malformed operand \"{written}\".");
+        if (!TryParseSymbolAndOffset(innerText, out int value, out string? symbol, out int offset, out bool isWideHexLiteral))
+        {
+            if (!TryParseExpression(innerText, out int? number, out AsmExpression? expression, out string? error))
+                return new ParsedAsmLine(lineNumber, label, mnemonic, OperandForm.None, null, null, $"Malformed operand \"{written}\". {error}");
 
-        if (!TryParseValue(baseText, out int value, out string? symbol, out bool isWideHexLiteral))
-            return new ParsedAsmLine(lineNumber, label, mnemonic, OperandForm.None, null, null, $"Malformed operand \"{written}\".");
+            return expression != null
+                ? new ParsedAsmLine(lineNumber, label, mnemonic, form, null, null, null, Expression: expression, OperandPart: part)
+                : new ParsedAsmLine(lineNumber, label, mnemonic, form, ApplyBytePart(number!.Value, part), null, null);
+        }
 
         // "$C095" is 4 digits, but "<$C095" is a byte, so the digit count no longer asks for absolute.
         if (part != AsmBytePart.Whole) isWideHexLiteral = false;
@@ -832,6 +855,14 @@ public class AsmLineParser
 
         argsText = code.Length > name.Length ? code[name.Length..].Trim() : string.Empty;
         return true;
+    }
+
+    // Parses a number or symbol with an optional "+N"/"-N". Anything else is an expression.
+    private static bool TryParseSymbolAndOffset(string text, out int value, out string? symbol, out int offset, out bool isWideHexLiteral)
+    {
+        (value, symbol, isWideHexLiteral) = (0, null, false);
+        return TrySplitOffset(text, out string baseText, out offset)
+            && TryParseValue(baseText, out value, out symbol, out isWideHexLiteral);
     }
 
     // Splits a trailing "+N"/"-N" (e.g. the "+1" in "msgptr+1") off as a constant offset added
@@ -1063,22 +1094,26 @@ public class AsmLineParser
             }
 
             string exprText = StripByteOperator(token, out AsmBytePart part);
-            if (!TrySplitOffset(exprText, out string baseText, out int offset))
+            if (!TryParseSymbolAndOffset(exprText, out int value, out string? symbol, out int offset, out _))
             {
-                error = $"Malformed .word value \"{token}\".";
-                return false;
-            }
-
-            if (!TryParseValue(baseText, out int value, out string? symbol, out _))
-            {
-                error = $"Invalid .word value \"{token}\".";
-                return false;
+                if (!TryParseExpression(exprText, out int? number, out AsmExpression? expression, out string? reason))
+                {
+                    error = $"Invalid .word value \"{token}\". {reason}";
+                    return false;
+                }
+                if (expression != null)
+                {
+                    result.Add(new AsmWordEntry(null, null, 0, token, part, expression));
+                    continue;
+                }
+                (value, offset) = (number!.Value, 0);
             }
 
             // A literal's range is checked now, with the rest of the line's parsing, so it's
             // reported even when another line's error stops the assembler before pass 2. A
             // symbol's value isn't known until pass 2, which checks it there.
-            if (symbol == null && value + offset is < 0 or > 0xFFFF)
+            // The low or high byte of a negative number is fine: it's a byte of its two's complement.
+            if (symbol == null && !FitsWord(value + offset, part))
             {
                 error = $".word value {token} is out of range (0-65535).";
                 return false;
@@ -1105,11 +1140,19 @@ public class AsmLineParser
 
         string text = StripByteOperator(token, out AsmBytePart part);
 
-        if (!TrySplitOffset(text, out string baseText, out int offset)
-            || !TryParseValue(baseText, out int number, out string? name, out _))
+        if (!TryParseSymbolAndOffset(text, out int number, out string? name, out int offset, out _))
         {
-            error = $"Invalid {directive} value \"{token}\".";
-            return false;
+            if (!TryParseExpression(text, out int? constant, out AsmExpression? expression, out string? reason))
+            {
+                error = $"Invalid {directive} value \"{token}\". {reason}";
+                return false;
+            }
+            if (expression != null)
+            {
+                symbol = new AsmByteSymbol(index, null, 0, part, token, directive, expression);
+                return true;
+            }
+            (number, offset) = (constant!.Value, 0);
         }
 
         if (name != null)
@@ -1124,7 +1167,7 @@ public class AsmLineParser
             error = $"{directive} value {token} is out of range (0-255).";
             return false;
         }
-        if (whole is < 0 or > 0xFFFF)
+        if (!FitsWord(whole, part))
         {
             error = $"{directive} value {token} is out of range (0-65535).";
             return false;
@@ -1133,6 +1176,9 @@ public class AsmLineParser
         value = (byte)ApplyBytePart(whole, part);
         return true;
     }
+
+    private static bool FitsWord(int value, AsmBytePart part) =>
+        value <= 0xFFFF && value >= (part == AsmBytePart.Whole ? 0 : short.MinValue);
 
     private static bool TryParseRadix(string digits, int radix, out int value)
     {

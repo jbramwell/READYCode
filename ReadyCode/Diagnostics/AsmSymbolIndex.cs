@@ -83,7 +83,7 @@ public static class AsmSymbolIndex
 
             if (line.ByteSymbols != null)
                 foreach (var entry in line.ByteSymbols)
-                    if (entry.SymbolName != "*")
+                    if (entry.SymbolName != null && entry.SymbolName != "*")
                         occurrences.Add(new AsmSymbolOccurrence(entry.SymbolName, line.LineNumber, AsmSymbolKind.Reference, line.SourceFile));
 
             foreach (string name in Asm6502Assembler.ExpressionSymbols(line))

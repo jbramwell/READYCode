@@ -46,7 +46,7 @@ public static class AsmSourceReader
             bool settled = false;
             for (int i = 0; i < _maxPasses && !settled; i++)
             {
-                var next = ReadPass(rawLines, sourcePath, files, FindConstants(pass.Lines));
+                var next = ReadPass(rawLines, sourcePath, files, AsmConstants.FindFixed(pass.Lines));
                 settled = i > 0 && next.IncludedLines.SequenceEqual(pass.IncludedLines);
                 pass = next;
             }
@@ -250,34 +250,6 @@ public static class AsmSourceReader
         }
     }
 
-    // Every constant whose value is known without assembling anything: plain numbers, then those
-    // built from an earlier constant. One that depends on an address isn't included.
-    private static Dictionary<string, int> FindConstants(List<ParsedAsmLine> lines)
-    {
-        var declarations = lines.Where(l => l.ConstantName != null && l.Error == null && !l.IsOverridden && !l.ConstantIsCurrentAddress).ToList();
-        var constants = new Dictionary<string, int>(StringComparer.Ordinal);
-
-        foreach (var line in declarations)
-            if (line.SymbolName == null && line.OffsetSymbolName == null)
-                constants.TryAdd(line.ConstantName!, line.NumericValue!.Value);
-
-        foreach (var line in declarations)
-        {
-            if (line.SymbolName == null && line.OffsetSymbolName == null) continue;
-
-            int value = line.NumericValue ?? 0;
-            int offset = line.SymbolOffset;
-            if (line.SymbolName != null && !constants.TryGetValue(line.SymbolName, out value)) continue;
-            if (line.OffsetSymbolName != null)
-            {
-                if (!constants.TryGetValue(line.OffsetSymbolName, out offset)) continue;
-                if (line.OffsetIsNegative) offset = -offset;
-            }
-            constants.TryAdd(line.ConstantName!, value + offset);
-        }
-        return constants;
-    }
-
     // Gives each anonymous label a unique internal name ("+@12" for one on line 12), and changes
     // each reference to the name of the label it means. "+" is the next "+" label after the line,
     // "++" the one after that; "-" is the nearest "-" label going back, starting with the line itself.
@@ -299,14 +271,18 @@ public static class AsmSourceReader
 
             if (line.SymbolName != null)
                 line = line with { SymbolName = Connect(line.SymbolName) };
-            if (line.WordData?.Any(e => e.SymbolName != null && IsAnonymousName(e.SymbolName)) == true)
-                line = line with { WordData = [.. line.WordData.Select(e => e.SymbolName != null ? e with { SymbolName = Connect(e.SymbolName) } : e)] };
-            if (line.ByteSymbols?.Any(e => IsAnonymousName(e.SymbolName)) == true)
-                line = line with { ByteSymbols = [.. line.ByteSymbols.Select(e => e with { SymbolName = Connect(e.SymbolName) })] };
+            if (line.WordData?.Any(e => e.Expression != null || (e.SymbolName != null && IsAnonymousName(e.SymbolName))) == true)
+                line = line with { WordData = [.. line.WordData.Select(e => e with { SymbolName = ConnectAny(e.SymbolName), Expression = e.Expression?.RenameSymbols(Connect) })] };
+            if (line.ByteSymbols?.Any(e => e.Expression != null || (e.SymbolName != null && IsAnonymousName(e.SymbolName))) == true)
+                line = line with { ByteSymbols = [.. line.ByteSymbols.Select(e => e with { SymbolName = ConnectAny(e.SymbolName), Expression = e.Expression?.RenameSymbols(Connect) })] };
+            if (line.Expression != null)
+                line = line with { Expression = line.Expression.RenameSymbols(Connect) };
             if (line.Fill != null)
                 line = line with { Fill = new AsmFill(line.Fill.Count.RenameSymbols(Connect), line.Fill.Value?.RenameSymbols(Connect)) };
 
             lines[i] = error != null && line.Error == null ? line with { Error = error } : line;
+
+            string? ConnectAny(string? name) => name != null ? Connect(name) : null;
 
             string Connect(string name)
             {

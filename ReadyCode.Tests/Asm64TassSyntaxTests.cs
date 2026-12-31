@@ -216,7 +216,7 @@ public class Asm64TassSyntaxTests
     public void Expression_WithNoUsableValue_IsAnErrorNotACrash(string text)
     {
         Assert.True(AsmExpression.TryParse(text, out var expression, out _));
-        Assert.False(expression!.TryEvaluate(NoSymbols, out _, out string? error));
+        Assert.False(expression!.TryEvaluate(NoSymbols, out long _, out string? error));
         Assert.NotNull(error);
     }
 
@@ -260,6 +260,106 @@ public class Asm64TassSyntaxTests
         var result = new Asm6502Assembler().Assemble("mus_play\n nop\nTAB1\nRST\n rts");
 
         Assert.Equal(4, Assert.Single(result.Warnings).LineNumber);
+    }
+
+    #endregion
+
+    #region Arithmetic in operands, data and constants
+
+    // The expected bytes are 64tass's own output for this source.
+    [Fact]
+    public void Arithmetic_WorksEverywhereAValueDoes()
+    {
+        const string source = """
+             * = $1000+16
+            W = 40
+            SIZE = end-start
+            Z = ZB*2+1
+            ZB = 8
+            start lda #W*2
+             lda #SIZE
+             lda W*2,x
+             lda $0400+W*2,x
+             lda (ZB+1)*2
+             lda (ZB+1)*(ZB-1)
+             lda (ZB*2),y
+             lda (ZB*2,x)
+             sta start+W*2+1
+             lda #<start+W*10
+             lda #>(start+W*10)
+             lda #(<start)+1
+             lda #~W&255
+             lda Z
+            end .byte W*2, <W*10, >W*10, end-start, (W+2)/2
+             .word W*25, end-start, start+W*2, -1&$ffff
+             .word *, *
+            """;
+
+        Assert.Equal("A9 50 A9 1E B5 50 BD 50 04 A5 12 A5 3F B1 10 A1 10 8D 61 10 A9 A0 A9 11 A9 11 A9 D7 A5 11 50 90 01 1E 15 E8 03 1E 00 60 10 FF FF 3B 10 3B 10",
+            string.Join(" ", Assemble(source).Select(b => b.ToString("X2"))));
+    }
+
+    [Theory]
+    [InlineData("W = 40\n lda #W*2", "A9 50")]
+    [InlineData("W = 40\n lda W*2", "A5 50")]
+    [InlineData("W = 40\n sta $0400+W*12,x", "9D E0 05")]
+    [InlineData(" lda #<($0400 + 12 * 40 + 12)\n lda #>($0400 + 12 * 40 + 12)", "A9 EC A9 05")]
+    [InlineData(" lda #-1\n lda #<-5\n lda #>-5", "A9 FF A9 FB A9 FF")]
+    [InlineData("N = -3\n .byte <N, >N, <-5, >-5", "FD FF FB FF")]
+    [InlineData("A1 = 3\n lda (A1+1)*(A1-1)", "A5 08")]
+    [InlineData("P = $10\n lda (P*2),y\n lda (P*2,x)", "B1 20 A1 20")]
+    [InlineData("s nop\n jmp s+2*3", "EA 4C 06 10")]
+    [InlineData("s nop\ne lda #(e-s)*4", "EA A9 04")]
+    [InlineData("s nop\n nop\ne lda #(e-s)*4", "EA EA A9 08")]
+    [InlineData(" bne *+2*2\n nop\n nop", "D0 02 EA EA")]
+    [InlineData(" lda (+)+2*1\n+ nop", "AD 05 10 EA")]
+    public void Arithmetic_InOperandsAndData_Assembles(string source, string expected) => AssertAssembles(source, expected);
+
+    [Theory]
+    [InlineData("A1 = B1*2\nB1 = C1+1\nC1 = 4\n lda #A1", "A9 0A")]
+    [InlineData("SIZE = last-first\nfirst nop\n nop\nlast lda #SIZE*2", "EA EA A9 04")]
+    public void Constants_CanUseNamesDefinedLater(string source, string expected) => AssertAssembles(source, expected);
+
+    [Fact]
+    public void Constants_DefinedByEachOther_AreAnError()
+    {
+        var result = new Asm6502Assembler().Assemble("A1 = B1+1\nB1 = A1+1\n lda #A1");
+
+        Assert.False(result.Success);
+        Assert.NotEmpty(result.Errors);
+    }
+
+    [Fact]
+    public void Origin_CanUseConstantsAndArithmetic()
+    {
+        var result = new Asm6502Assembler().Assemble("BASE = $0800\n* = BASE*2+1\n nop");
+
+        Assert.True(result.Success, string.Join("; ", result.Errors.Select(e => e.Message)));
+        Assert.Equal(new byte[] { 0x01, 0x10, 0xEA }, result.PrgBytes);
+    }
+
+    // The value would fit zero page, but a label's address isn't final while sizes are chosen.
+    [Fact]
+    public void Address_UsingALabel_IsAbsoluteUnlessForced() =>
+        AssertAssembles("s nop\ne lda e-s\n lda @b e-s", "EA AD 01 00 A5 01");
+
+    [Theory]
+    [InlineData(" lda #200*2", "does not fit an 8-bit")]
+    [InlineData(" lda $FFFF*2", "does not fit")]
+    [InlineData(" lda #missing*2", "missing")]
+    [InlineData(" lda #5/0", "zero")]
+    [InlineData(" lda #5*", "Malformed operand")]
+    [InlineData(" .byte -1", "out of range")]
+    [InlineData(" .word -1", "out of range")]
+    public void Arithmetic_Mistakes_AreReported(string source, string message) => AssertError(source, 2, message);
+
+    [Fact]
+    public void Arithmetic_CountsAsUsingALabel()
+    {
+        var result = new Asm6502Assembler().Assemble("abc nop\n lda #<(abc*2)");
+
+        Assert.True(result.Success);
+        Assert.Empty(result.Warnings);
     }
 
     #endregion

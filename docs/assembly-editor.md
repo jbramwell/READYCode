@@ -41,10 +41,10 @@ The assembler reports an error if the instruction has no form of that size (for 
 
 A small set of directives is supported:
 
-- `.org` (or `* = value`, an accepted alias for sources ported from other assemblers) sets the assembly origin (the memory address the code will load at). If used, it must be the first thing in the file.
-- `.byte` / `.text` embeds bytes: numbers, quoted strings, and constants or labels (with an optional `+N`). A symbol's value must fit in a byte; `<NAME` and `>NAME` take the low and high byte of a 16-bit value such as an address.
+- `.org` (or `* = value`, an accepted alias for sources ported from other assemblers) sets the assembly origin (the memory address the code will load at). It can be calculated from numbers and constants, but not labels. If used, it must be the first thing in the file.
+- `.byte` / `.text` embeds bytes: numbers, quoted strings, constants, labels, and [expressions](#expressions). A symbol's value must fit in a byte; `<NAME` and `>NAME` take the low and high byte of a 16-bit value such as an address.
 - `.text "HELLO",0` and `.null "HELLO"` embed strings. Both take the same comma-separated list as `.byte`; `.null` adds a 0 byte at the end, for zero-terminated strings. Characters are converted to PETSCII exactly as in a BASIC string literal, so a string assembles to the same bytes it would in `PRINT "..."`. A comma or `;` inside the quotes is part of the string. There are no escape sequences: write a quote character as `34`, as in `.text 34,"HI",34`. A character with no PETSCII equivalent is an error.
-- `.word` embeds 16-bit values, either literal or symbolic, each low byte first.
+- `.word` embeds 16-bit values, which can also be [expressions](#expressions), each low byte first.
 - A label on a `.byte`, `.text` or `.word` line, such as `WIDTH: .byte 40`, names the address where the data starts, just like a label on an instruction. Values out of range (`.byte` 0-255, `.word` 0-65535) are errors.
 - `.fill count` embeds `count` zero bytes, for buffers and variables, and `.fill count, value` repeats another byte. Both can be [expressions](#expressions), so `.fill $1100-*` pads up to `$1100`. The count can only use constants, `*`, and labels from earlier in the file.
 - `.if`, `.elsif`, `.else` and `.endif` choose which code to assemble; see [Conditional assembly](#conditional-assembly).
@@ -95,7 +95,7 @@ VOLUME = 15
 
 ### Expressions
 
-`.if` conditions and `.fill` arguments can use full arithmetic, with the same operators and precedence as 64tass. From first to last applied:
+Anywhere a number is expected, you can write a calculation instead: `lda #WIDTH*2`, `sta SCREEN+40*12,x`, `.word table+(3*2)`, `SIZE = end-start`. The operators and their precedence are the same as in 64tass. From first to last applied:
 
 | Operators | Meaning |
 | --- | --- |
@@ -109,11 +109,13 @@ VOLUME = 15
 | `&&`, then `\|\|` | Logical AND, OR |
 | `<` `>` at the start | Low byte, high byte of everything after it |
 
-Parentheses override the order. Instruction operands, constants, and `.byte` / `.word` values are more limited; see below.
+Parentheses override the order. In an instruction, parentheses around the whole address still mean indirect addressing, so `lda (PTR+2),y` is indirect and `lda (A1+1)*2` isn't.
+
+An address calculated only from numbers and constants uses zero page if it fits and the instruction allows it. One that uses a label or `*` is always absolute, even if the result is small, unless you add `@b`. (64tass would choose zero page for something like `lda end-start`.) Immediate values can be negative, down to `lda #-128`.
 
 ## Labels and constants
 
-Labels are declared with a trailing colon (`label:`) and are case-sensitive, along with constants. As in 64tass, ACME and DASM, the colon is optional for a label that starts in column 1: `LOOP lda #1` and `LOOP: lda #1` mean the same, and `DONE` alone on a line labels the address there. A word in column 1 isn't a label when it's a 6502 mnemonic (`RTS` in column 1 is an instruction) or when `=` follows it (`SCREEN = $0400` declares a constant), and an indented word is only a label if it has a colon. `A`, `X` and `Y` are register names, so they can't be used as labels. Symbol expressions like `msgptr+1` are supported when referencing a label or constant with an offset, in instruction operands and in `.byte` / `.word` data alike. The offset can be written in any number format (`msgptr+$10`, `table-%10`); other arithmetic, such as multiplication, is only supported in `.if` and `.fill`. Assembly happens in two passes, so labels can be referenced before they are declared later in the file.
+Labels are declared with a trailing colon (`label:`) and are case-sensitive, along with constants. As in 64tass, ACME and DASM, the colon is optional for a label that starts in column 1: `LOOP lda #1` and `LOOP: lda #1` mean the same, and `DONE` alone on a line labels the address there. A word in column 1 isn't a label when it's a 6502 mnemonic (`RTS` in column 1 is an instruction) or when `=` follows it (`SCREEN = $0400` declares a constant), and an indented word is only a label if it has a colon. `A`, `X` and `Y` are register names, so they can't be used as labels. Symbol expressions like `msgptr+1` are supported when referencing a label or constant with an offset, in instruction operands and in `.byte` / `.word` data alike. The offset can be written in any number format (`msgptr+$10`, `table-%10`) or be any other [expression](#expressions). Assembly happens in two passes, so labels can be referenced before they are declared later in the file.
 
 Short branches don't need a named label. As in 64tass, a line can start with `+` or `-` as an anonymous label, which can be reused as often as you like. `bne +` branches to the next `+` line, and `bne ++` to the one after that; `bne -` branches back to the nearest `-` line, and `bne --` to the one before it:
 
@@ -132,7 +134,7 @@ Because a mistyped mnemonic in column 1 (`RST` for `RTS`) becomes a label, the e
 
 `<` takes the low byte of a value and `>` the high byte, in instruction operands (`lda #<MSG`, `ldx #>MSG`, `lda (<PTR),y`) and in `.byte` / `.word` data. The operator applies to the whole expression after it: `>START+3` is the high byte of `START+3`, and `>(START+3)` means the same. The result is always below `$100`, so `lda <$C095` uses zero page; an operand that names a label stays absolute, as label operands always do.
 
-A constant's value is usually a plain number, and like labels, those can be declared anywhere in the file regardless of where they're used. A constant's value can also be `*` (the current address at that point in the file) or another label/constant, optionally with an offset (e.g. `data+15`, or `size = * - start` to compute a data block's byte count) - but a constant defined this way can only reference a symbol that appears *earlier* in the file, since its value depends on where assembly has reached rather than being a fixed number.
+A constant's value is usually a plain number, and like labels, constants can be declared anywhere in the file regardless of where they're used. A constant's value can also be an [expression](#expressions) using `*` (the current address at that point in the file), labels and other constants, such as `size = * - start` to compute a data block's byte count. Those can be defined later in the file too, as long as two constants don't depend on each other.
 
 `*` can also be used as an ordinary operand, standing for the address of the instruction or `.word` entry it appears on - `JMP *` (jump to itself) is a common way to halt.
 

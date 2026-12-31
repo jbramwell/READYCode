@@ -390,17 +390,13 @@ public class Asm6502AssemblerTests
     }
 
     [Fact]
-    public void Assemble_LabelDirective_ForwardReferenceToLaterLabel_Fails()
+    public void Assemble_LabelDirective_ForwardReferenceToLaterLabel_IsTheLabelsAddress()
     {
-        // Order-dependent by design: a "*"/symbol-referencing constant can only see a label
-        // already defined earlier in the file - unlike referencing that same label from a regular
-        // instruction operand (always fine, resolved in pass 2 once every label is known), or a
-        // plain-literal constant referencing another plain-literal constant (both fully resolved
-        // up front in pass 0, regardless of order).
-        var result = new Asm6502Assembler().Assemble(".label early = loop\nloop:\nNOP");
+        // Resolved once pass 1 has given every label its address. Until then the constant is
+        // treated like a label, so using it as an address is always absolute.
+        byte[] code = AssembleCode(".label early = loop\nLDA early\nloop:\nNOP");
 
-        Assert.False(result.Success);
-        Assert.Contains(result.Errors, e => e.LineNumber == 1 && e.Message.Contains("Undefined"));
+        Assert.Equal(new byte[] { 0xAD, 0x11, 0x08, 0xEA }, code);
     }
 
     [Fact]
@@ -464,12 +460,12 @@ public class Asm6502AssemblerTests
     }
 
     [Fact]
-    public void Assemble_StarEqualsOrigin_NonNumericValueFails()
+    public void Assemble_StarEqualsOrigin_UndefinedSymbolFails()
     {
         var result = new Asm6502Assembler().Assemble("* = somewhere\nNOP");
 
         Assert.False(result.Success);
-        Assert.Contains(result.Errors, e => e.LineNumber == 1 && e.Message.Contains("must be a numeric literal"));
+        Assert.Contains(result.Errors, e => e.LineNumber == 1 && e.Message.Contains("\"somewhere\" isn't a constant"));
     }
 
     [Fact]
@@ -965,12 +961,12 @@ public class Asm6502AssemblerTests
     }
 
     [Fact]
-    public void Assemble_OrgDirectiveWithSymbolValueFails()
+    public void Assemble_OrgDirectiveWithLabelValueFails()
     {
         var result = new Asm6502Assembler().Assemble(".org LABEL\nLABEL: NOP");
 
         Assert.False(result.Success);
-        Assert.Contains(result.Errors, e => e.Message.Contains("numeric literal"));
+        Assert.Contains(result.Errors, e => e.Message.Contains("\"LABEL\" isn't a constant"));
     }
 
     // ── .word directive ───────────────────────────────────────────────────────────
@@ -1368,9 +1364,8 @@ public class Asm6502AssemblerTests
     }
 
     [Theory]
-    // Multiplication isn't part of the operand syntax, so it's rejected as invalid (rather than
-    // assembled and found to be out of range).
-    [InlineData(".byte MSGPTR*2", "Invalid .byte value \"MSGPTR*2\"")]
+    [InlineData(".byte MSGPTR*2", ".byte value MSGPTR*2 is 502 ($1F6), which doesn't fit a byte")]
+    [InlineData(".byte MSGPTR*", "Invalid .byte value \"MSGPTR*\"")]
     [InlineData(".byte UNDEFINED", "Undefined label \"UNDEFINED\"")]
     [InlineData(".word UNDEFINED+1", "Undefined label \"UNDEFINED\"")]
     [InlineData(".byte MSGPTR+5", ".byte value MSGPTR+5 is 256 ($100), which doesn't fit a byte")]

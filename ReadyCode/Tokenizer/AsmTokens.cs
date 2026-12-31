@@ -113,10 +113,10 @@ public static class AsmTokens
     {
         { ".org",  new(".org $|",  "Sets the assembly origin. Must be the first thing in the file; omits the BASIC loader stub and emits a raw load-address header instead.", "Directives") },
         { "*",     new("* = $|",   "Sets the assembly origin - an alternate spelling of \".org\" ported from other assemblers. Same rules apply.", "Directives") },
-        { ".byte", new(".byte |",  "Emits byte data, comma-separated: numbers 0-255, constants and labels (with <, > and +N/-N), and quoted strings (PETSCII, as in BASIC strings, unless \".encoding\" says otherwise).", "Directives") },
+        { ".byte", new(".byte |",  "Emits byte data, comma-separated: numbers 0-255, constants, labels and expressions (with < or > for the low or high byte), and quoted strings (PETSCII, as in BASIC strings, unless \".encoding\" says otherwise).", "Directives") },
         { ".text", new(".text \"|\"", "Emits a string's PETSCII bytes, converted as in BASIC strings. Takes the same comma-separated list as \".byte\"; write a quote as 34.", "Directives") },
         { ".null", new(".null \"|\"", "Like \".text\", then adds a 0 byte - for zero-terminated strings.", "Directives") },
-        { ".word", new(".word |",  "Emits 16-bit little-endian data: numeric literals and/or label/constant references (with an optional +N/-N offset), comma-separated.", "Directives") },
+        { ".word", new(".word |",  "Emits 16-bit little-endian data: numbers, constants, labels and expressions, comma-separated.", "Directives") },
         { ".fill", new(".fill |",  "Emits a number of identical bytes: \".fill 3\" emits three 0 bytes, and \".fill 3, $FF\" three $FF bytes.", "Directives") },
         { ".if",       new(".if |",   "Assembles the lines up to \".endif\" only if the condition is true (not 0), e.g. \".if DEBUG != 0\". Conditions can only use constants.", "Directives") },
         { ".elsif",    new(".elsif |", "Inside \".if\": starts lines to assemble if this condition is true and none before it was.", "Directives") },
