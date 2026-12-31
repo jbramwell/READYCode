@@ -6,8 +6,8 @@ using ReadyCode.Tokenizer;
 namespace ReadyCode.Assembler;
 
 /// <summary>
-/// A two-pass assembler for standard 6502 mnemonics, labels, comments, and the ".org", ".byte",
-/// ".text", and ".word" directives (no macros). By default, when no ".org" directive is present,
+/// A two-pass assembler for standard 6502 mnemonics, labels, comments, and directives such as
+/// ".org", ".byte", ".word", ".fill" and ".if" (no macros). By default, when no ".org" directive is present,
 /// produces complete, ready-to-transfer .prg bytes: a tiny tokenized BASIC loader stub
 /// ("10 SYS 2062") followed immediately by the assembled machine code, so the result is an
 /// ordinary runnable C64 program - callers never need to know about the stub trick. When ".org"
@@ -49,12 +49,7 @@ public class Asm6502Assembler
     /// </param>
     public AssemblyResult Assemble(string source, bool standaloneOutput = false, ushort defaultOriginAddress = 0xC000)
     {
-        var parser = new AsmLineParser();
-        string[] rawLines = source.Split(["\r\n", "\r", "\n"], StringSplitOptions.None);
-
-        var parsedLines = new List<ParsedAsmLine>(rawLines.Length);
-        for (int i = 0; i < rawLines.Length; i++)
-            parsedLines.Add(parser.ParseLine(rawLines[i], i + 1));
+        var parsedLines = AsmSourceReader.Read(source);
 
         var errors = new List<AssemblyError>();
         var warnings = FindUnusedColonlessLabels(parsedLines);
@@ -76,7 +71,7 @@ public class Asm6502Assembler
         var constants = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var line in parsedLines)
         {
-            if (line.ConstantName == null || line.SymbolName != null || line.ConstantIsCurrentAddress || line.OffsetSymbolName != null) continue;
+            if (line.ConstantName == null || line.IsOverridden || line.SymbolName != null || line.ConstantIsCurrentAddress || line.OffsetSymbolName != null) continue;
             if (!constants.TryAdd(line.ConstantName, line.NumericValue!.Value))
                 errors.Add(new AssemblyError(line.LineNumber, $"Duplicate constant \"{line.ConstantName}\"."));
         }
@@ -100,7 +95,7 @@ public class Asm6502Assembler
                     customOrigin = (ushort)line.OrgAddress.Value;
             }
 
-            if (line.Label != null || line.Mnemonic != null || line.ByteData != null || line.WordData != null)
+            if (line.Label != null || line.Mnemonic != null || line.ByteData != null || line.WordData != null || line.Fill != null)
                 codeSeen = true;
         }
 
@@ -108,11 +103,13 @@ public class Asm6502Assembler
 
         // Case-sensitive, same reasoning as constants above.
         var labelAddresses = new Dictionary<string, ushort>(StringComparer.Ordinal);
-        // Mode is null for a ".byte"/".word" data line - kept in the same ordered list as
+        // Mode is null for a ".byte"/".word"/".fill" data line - kept in the same ordered list as
         // instruction lines (rather than a separate list) so pass 2 emits data and code
         // interleaved in exactly the order they appear in source, not all instructions followed
         // by all data.
         var encoded = new List<(ParsedAsmLine Line, ushort Address, AddressingMode? Mode)>();
+        // How many bytes each ".fill" line emits, by line number.
+        var fillLengths = new Dictionary<int, int>();
 
         // Pass 1: assign every label's address and validate mnemonics/addressing modes. Sizing
         // never depends on a label's resolved value (see TryResolveMode), so this single forward
@@ -123,7 +120,7 @@ public class Asm6502Assembler
             // A label gets the current address - on an instruction, a ".byte"/".word" data line
             // or a line of its own alike. It's recorded even when the rest of the line has an
             // error, so references to it don't add misleading "Undefined" errors of their own.
-            if (line.Label != null)
+            if (line.Label != null && !line.IsOverridden)
             {
                 if (constants.ContainsKey(line.Label))
                     errors.Add(new AssemblyError(line.LineNumber, $"\"{line.Label}\" is already defined as a constant."));
@@ -140,6 +137,7 @@ public class Asm6502Assembler
             // A "*"/symbol-referencing constant (see the pass-0 comment above) - resolved now,
             // against whatever's already known at this exact point in the file. Declares no
             // bytes and doesn't advance the address counter, same as a plain-literal constant.
+            if (line.ConstantName != null && line.IsOverridden) continue;
             if (line.ConstantName != null && (line.SymbolName != null || line.ConstantIsCurrentAddress || line.OffsetSymbolName != null))
             {
                 if (labelAddresses.ContainsKey(line.ConstantName))
@@ -165,6 +163,20 @@ public class Asm6502Assembler
                 continue;
             }
 
+            if (line.Fill != null)
+            {
+                if (!TryGetFillLength(line.Fill, address, constants, labelAddresses, out int fillLength, out string? fillError))
+                {
+                    errors.Add(new AssemblyError(line.LineNumber, fillError!));
+                    continue;
+                }
+
+                encoded.Add((line, address, null));
+                fillLengths[line.LineNumber] = fillLength;
+                address += (ushort)fillLength;
+                continue;
+            }
+
             if (line.Mnemonic == null) continue;
 
             if (!TryResolveMode(line, constants, out AddressingMode mode, out string? modeError))
@@ -178,7 +190,7 @@ public class Asm6502Assembler
         }
 
         if (errors.Count > 0)
-            return new AssemblyResult { Success = false, Errors = errors, Origin = origin, HasExplicitOrigin = customOrigin != null, Labels = labelAddresses, Constants = constants, ParsedLines = parsedLines, Warnings = warnings };
+            return new AssemblyResult { Success = false, Errors = errors, Origin = origin, HasExplicitOrigin = customOrigin != null, Labels = NamedLabels(labelAddresses), Constants = constants, ParsedLines = parsedLines, Warnings = warnings };
 
         // Pass 2: emit real bytes, resolving label references now that every address is known.
         var codeBytes = new List<byte>();
@@ -219,6 +231,15 @@ public class Asm6502Assembler
                         codeBytes[dataStart + entry.Index] = (byte)AsmLineParser.ApplyBytePart(symbolValue, entry.Part);
                     }
                 }
+                else if (line.Fill != null)
+                {
+                    if (!TryGetFillValue(line.Fill, lineAddress, constants, labelAddresses, out byte fillValue, out string? fillError))
+                    {
+                        errors.Add(new AssemblyError(line.LineNumber, fillError!));
+                        continue;
+                    }
+                    codeBytes.AddRange(Enumerable.Repeat(fillValue, fillLengths[line.LineNumber]));
+                }
                 else
                 {
                     foreach (var entry in line.WordData!)
@@ -254,7 +275,7 @@ public class Asm6502Assembler
         }
 
         if (errors.Count > 0)
-            return new AssemblyResult { Success = false, Errors = errors, Origin = origin, HasExplicitOrigin = customOrigin != null, Labels = labelAddresses, Constants = constants, ParsedLines = parsedLines, Warnings = warnings };
+            return new AssemblyResult { Success = false, Errors = errors, Origin = origin, HasExplicitOrigin = customOrigin != null, Labels = NamedLabels(labelAddresses), Constants = constants, ParsedLines = parsedLines, Warnings = warnings };
 
         byte[] prgBytes;
         if (customOrigin != null || standaloneOutput)
@@ -271,7 +292,7 @@ public class Asm6502Assembler
         return new AssemblyResult
         {
             Success = true, PrgBytes = prgBytes, Origin = origin, HasExplicitOrigin = customOrigin != null,
-            Labels = labelAddresses, Constants = constants, ListingEntries = listingEntries, ParsedLines = parsedLines,
+            Labels = NamedLabels(labelAddresses), Constants = constants, ListingEntries = listingEntries, ParsedLines = parsedLines,
             Warnings = warnings,
         };
     }
@@ -280,10 +301,10 @@ public class Asm6502Assembler
 
     #region Private Methods
 
-    // A label written without a colon looks exactly like a mistyped mnemonic in column 1 ("RST"
-    // for "RTS" becomes a label, silently, and the instruction is lost) - so one that nothing
-    // refers to gets a warning. Labels with a colon are deliberate, and often unused on purpose
-    // (an entry point such as "START:"), so they don't.
+    // A three-letter label written without a colon looks exactly like a mistyped mnemonic in
+    // column 1 ("RST" for "RTS" becomes a label, silently, and the instruction is lost) - so one
+    // that nothing refers to gets a warning. A label with a colon is deliberate, and so is a
+    // longer name; both are often unused on purpose, as in a library's entry points.
     private static List<AssemblyError> FindUnusedColonlessLabels(IReadOnlyList<ParsedAsmLine> lines)
     {
         var referenced = new HashSet<string>(StringComparer.Ordinal);
@@ -295,15 +316,16 @@ public class Asm6502Assembler
                 if (entry.SymbolName != null) referenced.Add(entry.SymbolName);
             foreach (var entry in line.ByteSymbols ?? [])
                 referenced.Add(entry.SymbolName);
+            foreach (string name in ExpressionSymbols(line))
+                referenced.Add(name);
         }
 
         var warnings = new List<AssemblyError>();
         foreach (var line in lines)
         {
-            if (line.LabelHasNoColon && line.Label != null && !referenced.Contains(line.Label))
+            if (line.LabelHasNoColon && line.Label is { Length: 3 } && line.Label.All(char.IsAsciiLetter) && !referenced.Contains(line.Label))
             {
-                string hint = line.Mnemonic == null && line.ByteData == null && line.WordData == null
-                    && line.Label.Length == 3
+                string hint = line.Mnemonic == null && line.ByteData == null && line.WordData == null && line.Fill == null
                     ? $" If \"{line.Label}\" was meant to be an instruction, check its spelling."
                     : string.Empty;
                 warnings.Add(new AssemblyError(line.LineNumber, $"Label \"{line.Label}\" is never used.{hint}"));
@@ -311,6 +333,73 @@ public class Asm6502Assembler
         }
         return warnings;
     }
+
+    /// <summary>
+    /// The names of the symbols used in a line's ".fill" or ".if" expressions.
+    /// </summary>
+    /// <param name="line">The parsed line.</param>
+    internal static IEnumerable<string> ExpressionSymbols(ParsedAsmLine line) =>
+        new[] { line.Fill?.Count, line.Fill?.Value, line.Condition }.SelectMany(e => e?.SymbolNames ?? []);
+
+    // Works out how many bytes a ".fill" emits. Every address after it depends on this, so it can
+    // only use what's already known in pass 1: constants, "*", and labels from earlier lines.
+    private static bool TryGetFillLength(
+        AsmFill fill, ushort address, IReadOnlyDictionary<string, int> constants,
+        IReadOnlyDictionary<string, ushort> labelAddresses, out int length, out string? error)
+    {
+        length = 0;
+        if (!fill.Count.TryEvaluate(Resolve, out long count, out error)) return false;
+
+        if (count < 0)
+        {
+            error = $"'.fill' count {fill.Count.Text} is {count}, but it can't be negative.";
+            return false;
+        }
+        if (address + count > 0x10000)
+        {
+            error = $"'.fill' count {fill.Count.Text} is {count}, which goes past the end of memory ($FFFF).";
+            return false;
+        }
+
+        length = (int)count;
+        return true;
+
+        bool Resolve(string name, out int value, out string? resolveError)
+        {
+            if (TryResolveValue(name, null, 0, address, constants, labelAddresses, out value, out resolveError)) return true;
+
+            string shown = AsmSourceReader.IsAnonymousName(name) ? name[..1] : name;
+            resolveError = $"\"{shown}\" isn't defined before this line, so the size of '.fill' can't be worked out.";
+            return false;
+        }
+    }
+
+    // Works out the byte a ".fill" repeats. This runs in pass 2, so it can use any symbol.
+    private static bool TryGetFillValue(
+        AsmFill fill, ushort address, IReadOnlyDictionary<string, int> constants,
+        IReadOnlyDictionary<string, ushort> labelAddresses, out byte value, out string? error)
+    {
+        value = 0;
+        error = null;
+        if (fill.Value == null) return true;
+
+        if (!fill.Value.TryEvaluate(Resolve, out long whole, out error)) return false;
+        if (whole is < 0 or > 0xFF)
+        {
+            error = $"'.fill' value {fill.Value.Text} is {whole}, which doesn't fit a byte (0-255).";
+            return false;
+        }
+
+        value = (byte)whole;
+        return true;
+
+        bool Resolve(string name, out int symbolValue, out string? resolveError) =>
+            TryResolveValue(name, null, 0, address, constants, labelAddresses, out symbolValue, out resolveError);
+    }
+
+    // Anonymous "+" and "-" labels have only internal names, which mean nothing outside this class.
+    private static Dictionary<string, ushort> NamedLabels(Dictionary<string, ushort> labels) =>
+        labels.Where(l => !AsmSourceReader.IsAnonymousName(l.Key)).ToDictionary(StringComparer.Ordinal);
 
     // Resolves a parsed line's operand shape into a concrete addressing mode, validating it
     // against the mnemonic's legal modes. A bare literal - or a reference to a known constant,

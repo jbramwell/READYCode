@@ -101,6 +101,38 @@ public enum AsmBytePart
 /// <param name="Directive">The directive the entry is on (".byte", ".text" or ".null"), for error messages.</param>
 public sealed record AsmByteSymbol(int Index, string SymbolName, int SymbolOffset, AsmBytePart Part, string Text, string Directive = ".byte");
 
+/// <summary>A directive that opens, divides or closes a block of lines.</summary>
+public enum AsmBlockDirective
+{
+    /// <summary>The line isn't a block directive.</summary>
+    None,
+
+    /// <summary>".if condition".</summary>
+    If,
+
+    /// <summary>".elsif condition".</summary>
+    ElseIf,
+
+    /// <summary>".else".</summary>
+    Else,
+
+    /// <summary>".endif", or its 64tass alias ".fi".</summary>
+    EndIf,
+
+    /// <summary>".weak".</summary>
+    Weak,
+
+    /// <summary>".endweak".</summary>
+    EndWeak,
+}
+
+/// <summary>
+/// A ".fill count[, value]" directive.
+/// </summary>
+/// <param name="Count">How many bytes to emit.</param>
+/// <param name="Value">The byte to repeat, or null for 0.</param>
+public sealed record AsmFill(AsmExpression Count, AsmExpression? Value);
+
 /// <summary>
 /// The result of parsing a single line of 6502 assembly source.
 /// </summary>
@@ -175,6 +207,13 @@ public sealed record AsmByteSymbol(int Index, string SymbolName, int SymbolOffse
 /// For a ".byte"/".text" line, the entries that name a symbol, to be filled into
 /// <paramref name="ByteData"/> once every symbol's value is known; null if there are none.
 /// </param>
+/// <param name="Fill">The size and value of a ".fill" directive line, or null otherwise.</param>
+/// <param name="Block">The block directive on this line (".if", ".weak" and so on), if any.</param>
+/// <param name="Condition">The condition of an ".if" or ".elsif" line, or null otherwise.</param>
+/// <param name="IsOverridden">
+/// True for a label or constant defined in a ".weak" block when the file also has a normal
+/// definition of the same name, which is the one that counts. Set by <see cref="AsmSourceReader"/>.
+/// </param>
 public sealed record ParsedAsmLine(
     int LineNumber,
     string? Label,
@@ -196,7 +235,11 @@ public sealed record ParsedAsmLine(
     string? SizeOverrideText = null,
     IReadOnlyList<AsmByteSymbol>? ByteSymbols = null,
     bool LabelHasNoColon = false,
-    AsmBytePart OperandPart = AsmBytePart.Whole);
+    AsmBytePart OperandPart = AsmBytePart.Whole,
+    AsmFill? Fill = null,
+    AsmBlockDirective Block = AsmBlockDirective.None,
+    AsmExpression? Condition = null,
+    bool IsOverridden = false);
 
 /// <summary>
 /// Parses a single line of 6502 assembly source into its label, mnemonic, and operand shape.
@@ -204,7 +247,8 @@ public sealed record ParsedAsmLine(
 /// operand shape into a final <see cref="AddressingMode"/> is <see cref="Asm6502Assembler"/>'s job.
 /// The one exception to this line-at-a-time independence is ".encoding" (see the private
 /// <c>_encoding</c> field), which must be driven as a single instance across a whole file in
-/// source order, same as <see cref="Asm6502Assembler.Assemble"/> already does.
+/// source order, as <see cref="AsmSourceReader"/> does. That class also handles whatever spans
+/// several lines, such as ".if" blocks and anonymous labels.
 /// </summary>
 public class AsmLineParser
 {
@@ -224,6 +268,13 @@ public class AsmLineParser
     private static readonly Regex _indirectAbsPattern = new(@"^\((.+)\)$", RegexOptions.Compiled);
     private static readonly Regex _indexedPattern = new(@"^(.+?)\s*,\s*([XxYy])$", RegexOptions.Compiled);
 
+    // A "+" or "-" at the start of a line, on its own or before a statement: an anonymous label.
+    private static readonly Regex _anonymousLabelPattern = new(@"^\s*([+-])(?=\s|$)", RegexOptions.Compiled);
+
+    // A reference to an anonymous label: "+", "++", "-" and so on, optionally in parentheses, which
+    // are needed when an offset follows ("(+)+1").
+    private static readonly Regex _anonymousReferencePattern = new(@"^(?:\(\s*)?(?<run>\++|-+)(?:\s*\))?$", RegexOptions.Compiled);
+
     // An operand size override at the start of an operand: 64tass "@w"/"@b"/"@l" (followed by
     // whitespace, or by something that can't continue an identifier, so "@bits" stays a
     // malformed operand rather than "@b its"), or ca65 "a:"/"z:".
@@ -232,7 +283,7 @@ public class AsmLineParser
 
     // Set by an ".encoding" directive and applied to every ".byte"/".text" string literal from
     // that point in the source onward, until the next ".encoding" - the one piece of state this
-    // parser carries across lines (see the class doc comment), relying on Asm6502Assembler always
+    // parser carries across lines (see the class doc comment), relying on AsmSourceReader always
     // driving a single instance through the whole file in source order.
     private AsmTextEncoding _encoding = AsmTextEncoding.Ascii;
 
@@ -257,6 +308,23 @@ public class AsmLineParser
     }
 
     /// <summary>
+    /// Finds which block directive a line has, if any, without parsing the rest of it.
+    /// </summary>
+    /// <param name="line">The source line.</param>
+    public static AsmBlockDirective FindBlockDirective(string line)
+    {
+        // Nearly every line stops here, which matters because this runs on every line of the file.
+        if (!line.Contains('.')) return AsmBlockDirective.None;
+
+        int commentIdx = FindCommentStart(line);
+        string code = commentIdx >= 0 ? line[..commentIdx] : line;
+        if (TryMatchLabel(code, out int start, out int length, out bool hasColon))
+            code = code[(start + length + (hasColon ? 1 : 0))..];
+
+        return MatchBlockDirective(code.Trim(), out _, out _);
+    }
+
+    /// <summary>
     /// Parses a single source line (with no line-ending characters).
     /// </summary>
     /// <param name="rawLine">The raw source line text.</param>
@@ -278,7 +346,7 @@ public class AsmLineParser
                 $"\"{label}\" can't be used as a label, because A, X and Y are register names.");
 
         var parsed = ParseStatement(rest, label, lineNumber);
-        return hasColon ? parsed : parsed with { LabelHasNoColon = true };
+        return hasColon || label is "+" or "-" ? parsed : parsed with { LabelHasNoColon = true };
     }
 
     /// <summary>
@@ -287,7 +355,8 @@ public class AsmLineParser
     /// ACME and DASM convention - a name starting in column 1 with no colon ("LOOP lda #1", or
     /// "DONE" on its own). A column-1 name isn't a label when it's a 6502 mnemonic ("RTS"), or
     /// when "=" follows it ("SCREEN = $0400" declares a constant). An indented name without a
-    /// colon is never a label.
+    /// colon is never a label. A "+" or "-" followed by whitespace is an anonymous label, indented
+    /// or not, and has the name "+" or "-".
     /// </summary>
     /// <param name="code">The line, with any comment already removed.</param>
     /// <param name="start">Where the label's name starts.</param>
@@ -300,6 +369,13 @@ public class AsmLineParser
         if (colonLabel.Success)
         {
             (start, length, hasColon) = (colonLabel.Groups[1].Index, colonLabel.Groups[1].Length, true);
+            return true;
+        }
+
+        var anonymousLabel = _anonymousLabelPattern.Match(code);
+        if (anonymousLabel.Success)
+        {
+            (start, length, hasColon) = (anonymousLabel.Groups[1].Index, 1, false);
             return true;
         }
 
@@ -417,6 +493,34 @@ public class AsmLineParser
                 return new ParsedAsmLine(lineNumber, label, null, OperandForm.None, null, null, wordError);
 
             return new ParsedAsmLine(lineNumber, label, null, OperandForm.None, null, null, null, WordData: wordData);
+        }
+
+        // ".fill count[, value]" - emits count bytes, each with the given value (0 without one).
+        // Both are expressions; the assembler works them out, since they can use labels.
+        if (IsDirective(code, ".fill", out string fillArgs))
+        {
+            return TryParseFillDirective(fillArgs, out AsmFill? fill, out string? fillError)
+                ? new ParsedAsmLine(lineNumber, label, null, OperandForm.None, null, null, null, Fill: fill)
+                : new ParsedAsmLine(lineNumber, label, null, OperandForm.None, null, null, fillError);
+        }
+
+        // ".if", ".weak" and the rest only mark where a block starts, divides or ends here;
+        // AsmSourceReader works out what that means for the lines inside.
+        AsmBlockDirective block = MatchBlockDirective(code, out string blockName, out string blockArgs);
+        if (block != AsmBlockDirective.None)
+        {
+            AsmExpression? condition = null;
+            string? blockError = null;
+            if (block is AsmBlockDirective.If or AsmBlockDirective.ElseIf)
+            {
+                if (!AsmExpression.TryParse(blockArgs, out condition, out string? conditionError))
+                    blockError = $"'{blockName}' has an invalid condition: {conditionError}";
+            }
+            else if (blockArgs.Length > 0)
+            {
+                blockError = $"'{blockName}' must be on a line of its own, without \"{blockArgs}\".";
+            }
+            return new ParsedAsmLine(lineNumber, label, null, OperandForm.None, null, null, blockError, Block: block, Condition: condition);
         }
 
         // ".label NAME = value" (KickAssembler-style constant declaration) is accepted as a
@@ -651,6 +755,50 @@ public class AsmLineParser
         _ => value,
     };
 
+    private static AsmBlockDirective MatchBlockDirective(string code, out string name, out string argsText)
+    {
+        (name, argsText) = (string.Empty, string.Empty);
+        if (!code.StartsWith('.')) return AsmBlockDirective.None;
+
+        int end = code.IndexOfAny([.. _whitespaceChars, '(']);
+        name = (end < 0 ? code : code[..end]).ToLowerInvariant();
+        argsText = end < 0 ? string.Empty : code[end..].Trim();
+        return name switch
+        {
+            ".if" => AsmBlockDirective.If,
+            ".elsif" => AsmBlockDirective.ElseIf,
+            ".else" => AsmBlockDirective.Else,
+            ".endif" or ".fi" => AsmBlockDirective.EndIf,
+            ".weak" => AsmBlockDirective.Weak,
+            ".endweak" => AsmBlockDirective.EndWeak,
+            _ => AsmBlockDirective.None,
+        };
+    }
+
+    // Parses ".fill"'s "count[, value]". A value of "?" is 64tass's way to say the bytes don't
+    // matter, so it means the same as leaving it out.
+    private static bool TryParseFillDirective(string argsText, out AsmFill? fill, out string? error)
+    {
+        fill = null;
+        string[] args = argsText.Split(',');
+        if (args.Length > 2)
+        {
+            error = "'.fill' takes a count and one value; it can't repeat a list.";
+            return false;
+        }
+
+        AsmExpression? value = null;
+        if (!AsmExpression.TryParse(args[0], out AsmExpression? count, out error)
+            || (args.Length == 2 && args[1].Trim() != "?" && !AsmExpression.TryParse(args[1], out value, out error)))
+        {
+            error = $"'.fill' is invalid: {error}";
+            return false;
+        }
+
+        fill = new AsmFill(count!, value);
+        return true;
+    }
+
     // Returns whether code begins with the given directive name, splitting off its trimmed
     // argument text. A directive name must be followed by whitespace or end-of-line so e.g.
     // ".org" doesn't spuriously match a hypothetical ".organ" directive.
@@ -674,7 +822,11 @@ public class AsmLineParser
         offset = 0;
         if (text.Length == 0) return true; // nothing to split - TryParseValue rejects the empty base text
 
-        int opIdx = text.IndexOfAny(['+', '-'], 1);
+        // The signs in "+", "--" or "(+)" are a label's name; only one after them starts an offset.
+        if (_anonymousReferencePattern.IsMatch(text.Trim())) return true;
+        int searchFrom = text.StartsWith('(') ? text.IndexOf(')') + 1 : 1;
+
+        int opIdx = text.IndexOfAny(['+', '-'], Math.Max(1, searchFrom));
         if (opIdx < 0) return true;
 
         baseText = text[..opIdx].Trim();
@@ -746,6 +898,13 @@ public class AsmLineParser
         if (_symbolPattern.IsMatch(text))
         {
             symbol = text;
+            return true;
+        }
+
+        var anonymous = _anonymousReferencePattern.Match(text);
+        if (anonymous.Success && text.StartsWith('(') == text.EndsWith(')'))
+        {
+            symbol = anonymous.Groups["run"].Value;
             return true;
         }
 

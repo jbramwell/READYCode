@@ -42,16 +42,7 @@ public static class AsmSymbolIndex
     /// reference found, in source order.
     /// </summary>
     /// <param name="source">The full assembly source to analyze.</param>
-    public static IReadOnlyList<AsmSymbolOccurrence> Analyze(string source)
-    {
-        var parser = new AsmLineParser();
-        string[] rawLines = source.Split(["\r\n", "\r", "\n"], StringSplitOptions.None);
-        var parsedLines = new List<ParsedAsmLine>(rawLines.Length);
-        for (int i = 0; i < rawLines.Length; i++)
-            parsedLines.Add(parser.ParseLine(rawLines[i], i + 1));
-
-        return Analyze(parsedLines);
-    }
+    public static IReadOnlyList<AsmSymbolOccurrence> Analyze(string source) => Analyze(AsmSourceReader.Read(source));
 
     /// <summary>
     /// Analyzes already-parsed assembly source (e.g. <see cref="AssemblyResult.ParsedLines"/>,
@@ -66,11 +57,13 @@ public static class AsmSymbolIndex
 
         foreach (var line in parsedLines)
         {
+            // A ".weak" default that a normal definition replaces isn't where the symbol's value
+            // comes from, so it's listed as another occurrence rather than a second definition.
             if (line.Label != null)
-                occurrences.Add(new AsmSymbolOccurrence(line.Label, line.LineNumber, AsmSymbolKind.LabelDefinition));
+                occurrences.Add(new AsmSymbolOccurrence(line.Label, line.LineNumber, line.IsOverridden ? AsmSymbolKind.Reference : AsmSymbolKind.LabelDefinition));
 
             if (line.ConstantName != null)
-                occurrences.Add(new AsmSymbolOccurrence(line.ConstantName, line.LineNumber, AsmSymbolKind.ConstantDefinition));
+                occurrences.Add(new AsmSymbolOccurrence(line.ConstantName, line.LineNumber, line.IsOverridden ? AsmSymbolKind.Reference : AsmSymbolKind.ConstantDefinition));
 
             // "*" (the current-address pseudo-symbol - see AsmLineParser.TryParseValue) isn't a
             // real symbol, so it's excluded here in every position it can appear: an operand/
@@ -91,8 +84,14 @@ public static class AsmSymbolIndex
                 foreach (var entry in line.ByteSymbols)
                     if (entry.SymbolName != "*")
                         occurrences.Add(new AsmSymbolOccurrence(entry.SymbolName, line.LineNumber, AsmSymbolKind.Reference));
+
+            foreach (string name in Asm6502Assembler.ExpressionSymbols(line))
+                if (name != "*")
+                    occurrences.Add(new AsmSymbolOccurrence(name, line.LineNumber, AsmSymbolKind.Reference));
         }
 
+        // Anonymous "+" and "-" labels have no name to list.
+        occurrences.RemoveAll(o => AsmSourceReader.IsAnonymousName(o.Name));
         return occurrences;
     }
 

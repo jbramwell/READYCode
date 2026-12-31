@@ -117,6 +117,13 @@ public static class AsmTokens
         { ".text", new(".text \"|\"", "Emits a string's PETSCII bytes, converted as in BASIC strings. Takes the same comma-separated list as \".byte\"; write a quote as 34.", "Directives") },
         { ".null", new(".null \"|\"", "Like \".text\", then adds a 0 byte - for zero-terminated strings.", "Directives") },
         { ".word", new(".word |",  "Emits 16-bit little-endian data: numeric literals and/or label/constant references (with an optional +N/-N offset), comma-separated.", "Directives") },
+        { ".fill", new(".fill |",  "Emits a number of identical bytes: \".fill 3\" emits three 0 bytes, and \".fill 3, $FF\" three $FF bytes.", "Directives") },
+        { ".if",       new(".if |",   "Assembles the lines up to \".endif\" only if the condition is true (not 0), e.g. \".if DEBUG != 0\". Conditions can only use constants.", "Directives") },
+        { ".elsif",    new(".elsif |", "Inside \".if\": starts lines to assemble if this condition is true and none before it was.", "Directives") },
+        { ".else",     new(".else",    "Inside \".if\": starts lines to assemble if no condition before it was true.", "Directives") },
+        { ".endif",    new(".endif",   "Ends an \".if\" block. \".fi\" means the same.", "Directives") },
+        { ".weak",     new(".weak",    "Starts default definitions: a label or constant defined here is ignored if the file also defines it elsewhere.", "Directives") },
+        { ".endweak",  new(".endweak", "Ends a \".weak\" block.", "Directives") },
         { ".label",    new(".label | = ", "Declares a named constant - an alternate spelling of \"NAME = value\" ported from other assemblers. Same rules apply.", "Directives") },
         { ".encoding", new(".encoding \"|\"", "Sets how \".byte\"/\".text\" string literals convert characters to bytes, from here to the next \".encoding\": ascii, petscii_upper, petscii_mixed, screencode_upper, screencode_mixed.", "Directives") },
     };

@@ -46,16 +46,76 @@ A small set of directives is supported:
 - `.text "HELLO",0` and `.null "HELLO"` embed strings. Both take the same comma-separated list as `.byte`; `.null` adds a 0 byte at the end, for zero-terminated strings. Characters are converted to PETSCII exactly as in a BASIC string literal, so a string assembles to the same bytes it would in `PRINT "..."`. A comma or `;` inside the quotes is part of the string. There are no escape sequences: write a quote character as `34`, as in `.text 34,"HI",34`. A character with no PETSCII equivalent is an error.
 - `.word` embeds 16-bit values, either literal or symbolic, each low byte first.
 - A label on a `.byte`, `.text` or `.word` line, such as `WIDTH: .byte 40`, names the address where the data starts, just like a label on an instruction. Values out of range (`.byte` 0-255, `.word` 0-65535) are errors.
+- `.fill count` embeds `count` zero bytes, for buffers and variables, and `.fill count, value` repeats another byte. Both can be [expressions](#expressions), so `.fill $1100-*` pads up to `$1100`. The count can only use constants, `*`, and labels from earlier in the file.
+- `.if`, `.elsif`, `.else` and `.endif` choose which code to assemble; see [Conditional assembly](#conditional-assembly).
+- `.weak` and `.endweak` surround default definitions; see [Default definitions](#default-definitions).
 - `NAME = value` (or `.label NAME = value`, an accepted alias for sources ported from KickAssembler) declares a named constant.
 - `.encoding "mode"` sets how quoted strings in `.byte` / `.text` are converted to bytes, from that point in the file onward until the next `.encoding` directive. Supported modes: `ascii` (the default - the same conversion as BASIC string literals), `petscii_upper` / `petscii_mixed` (PETSCII codes, matching the C64's uppercase-only or upper/lowercase charset), and `screencode_upper` / `screencode_mixed` (the equivalent screen codes, for POKEing text directly into screen memory).
 
 There is no macro support.
 
+### Conditional assembly
+
+The lines between `.if` and `.endif` are assembled only if the condition is true (anything but 0). `.elsif` and `.else` give alternatives, and blocks can be nested:
+
+```
+DEBUG = 1
+
+.if DEBUG != 0
+        inc $d020
+.else
+        nop
+.endif
+```
+
+Code that isn't chosen is ignored completely: it produces no bytes, labels or errors. A condition is an [expression](#expressions) that can use numbers and constants, including constants defined later in the file, but not labels or `*`. `.fi` is accepted as another name for `.endif`.
+
+### Default definitions
+
+A constant or label defined between `.weak` and `.endweak` is a default. If the file also defines the same name anywhere outside a `.weak` block, that definition is used instead of causing a duplicate error:
+
+```
+.weak
+VOLUME = 15
+.endweak
+```
+
+### Expressions
+
+`.if` conditions and `.fill` arguments can use full arithmetic, with the same operators and precedence as 64tass. From first to last applied:
+
+| Operators | Meaning |
+| --- | --- |
+| `**` | Power |
+| `-` `+` `~` `!` before a value | Negative, positive, bitwise NOT, logical NOT |
+| `*` `/` `%` | Multiply, divide (rounding down), remainder |
+| `+` `-` | Add, subtract |
+| `<<` `>>` | Shift left, shift right |
+| `&`, then `^`, then `\|` | Bitwise AND, exclusive OR, OR |
+| `==` `!=` `<` `>` `<=` `>=` | Comparisons, giving 1 or 0 (`<>` also means `!=`) |
+| `&&`, then `\|\|` | Logical AND, OR |
+| `<` `>` at the start | Low byte, high byte of everything after it |
+
+Parentheses override the order. Instruction operands, constants, and `.byte` / `.word` values are more limited; see below.
+
 ## Labels and constants
 
-Labels are declared with a trailing colon (`label:`) and are case-sensitive, along with constants. As in 64tass, ACME and DASM, the colon is optional for a label that starts in column 1: `LOOP lda #1` and `LOOP: lda #1` mean the same, and `DONE` alone on a line labels the address there. A word in column 1 isn't a label when it's a 6502 mnemonic (`RTS` in column 1 is an instruction) or when `=` follows it (`SCREEN = $0400` declares a constant), and an indented word is only a label if it has a colon. `A`, `X` and `Y` are register names, so they can't be used as labels. Symbol expressions like `msgptr+1` are supported when referencing a label or constant with an offset, in instruction operands and in `.byte` / `.word` data alike. The offset can be written in any number format (`msgptr+$10`, `table-%10`); other arithmetic, such as multiplication, isn't supported. Assembly happens in two passes, so labels can be referenced before they are declared later in the file.
+Labels are declared with a trailing colon (`label:`) and are case-sensitive, along with constants. As in 64tass, ACME and DASM, the colon is optional for a label that starts in column 1: `LOOP lda #1` and `LOOP: lda #1` mean the same, and `DONE` alone on a line labels the address there. A word in column 1 isn't a label when it's a 6502 mnemonic (`RTS` in column 1 is an instruction) or when `=` follows it (`SCREEN = $0400` declares a constant), and an indented word is only a label if it has a colon. `A`, `X` and `Y` are register names, so they can't be used as labels. Symbol expressions like `msgptr+1` are supported when referencing a label or constant with an offset, in instruction operands and in `.byte` / `.word` data alike. The offset can be written in any number format (`msgptr+$10`, `table-%10`); other arithmetic, such as multiplication, is only supported in `.if` and `.fill`. Assembly happens in two passes, so labels can be referenced before they are declared later in the file.
 
-Because a mistyped mnemonic in column 1 (`RST` for `RTS`) becomes a label, the editor warns about any label written without a colon that nothing refers to. The warning appears as a yellow squiggle and in the Errors panel's **Warnings**, and doesn't stop the program assembling. Labels with a colon aren't warned about, since an unused one such as an entry point is usually deliberate.
+Short branches don't need a named label. As in 64tass, a line can start with `+` or `-` as an anonymous label, which can be reused as often as you like. `bne +` branches to the next `+` line, and `bne ++` to the one after that; `bne -` branches back to the nearest `-` line, and `bne --` to the one before it:
+
+```
+        ldx #2
+-       lda flags,x
+        beq +
+        jsr update
++       dex
+        bpl -
+```
+
+Put the reference in parentheses to add an offset, as in `lda (+)+1`. Anonymous labels aren't listed in the Symbols panel.
+
+Because a mistyped mnemonic in column 1 (`RST` for `RTS`) becomes a label, the editor warns about any three-letter label written without a colon that nothing refers to. The warning appears as a yellow squiggle and in the Errors panel's **Warnings**, and doesn't stop the program assembling. Labels with a colon aren't warned about, since an unused one such as an entry point is usually deliberate.
 
 `<` takes the low byte of a value and `>` the high byte, in instruction operands (`lda #<MSG`, `ldx #>MSG`, `lda (<PTR),y`) and in `.byte` / `.word` data. The operator applies to the whole expression after it: `>START+3` is the high byte of `START+3`, and `>(START+3)` means the same. The result is always below `$100`, so `lda <$C095` uses zero page; an operand that names a label stays absolute, as label operands always do.
 
