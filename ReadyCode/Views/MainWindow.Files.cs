@@ -261,22 +261,18 @@ public partial class MainWindow
         SaveFile(ViewModel.ActiveTab.FilePath);
     }
 
-    // Writes a virtual tab's (a program opened from inside a mounted .d64/.d81) edits back into
-    // its source disk image, re-tokenizing BASIC or writing Asm source as plain text - mirrors
-    // SaveFile's language check. Routes to a local file write or an FTP download/modify/re-upload
-    // round trip depending on whether SourcePath is a local file or a C64 Ultimate remote path.
+    // Saves a tab whose file isn't an ordinary one on this PC: a file on the C64 Ultimate, or one
+    // inside a disk image, here or there. A disk image on the C64 Ultimate is downloaded, changed
+    // and uploaded again.
     private async Task SaveVirtualTabAsync(EditorTab tab)
     {
-        var parts = tab.VirtualSourceId!.Split('!', 2);
-        if (parts.Length != 2) return;
-        string sourcePath = parts[0];
-        string entryName = parts[1];
-
-        byte[] newContent = tab.IsHexMode
-            ? tab.RawBytes!
-            : tab.Language == EditorLanguage.Asm
-                ? Encoding.UTF8.GetBytes(tab.Document.Text)
-                : new PrgConverter().ConvertToPrg(tab.Document.Text);
+        var (sourcePath, entryName) = FileClassifier.SplitDiskImagePath(tab.VirtualSourceId!);
+        if (!TryEncodeVirtualTab(tab, out byte[] newContent)) return;
+        if (entryName == null)
+        {
+            await SaveC64UTabAsync(tab, sourcePath, newContent);
+            return;
+        }
 
         if (File.Exists(sourcePath))
         {
@@ -325,6 +321,67 @@ public partial class MainWindow
         }
     }
 
+    // Turns a tab back into the bytes of its file: the reverse of FillTab.
+    private static bool TryEncodeVirtualTab(EditorTab tab, out byte[] bytes)
+    {
+        bytes = [];
+        string text = tab.Document.Text;
+
+        // What decoding puts in place of bytes that aren't text. They're gone, so saving would damage the file.
+        const char lostByte = '\uFFFD';
+        if (!tab.IsHexMode && tab.Kind != C64UFileKind.Prg && text.Contains(lostByte))
+        {
+            MessageBox.Show($"\"{tab.FileName}\" isn't a plain text file, so saving it from here would damage it. Nothing was saved.\n\n" +
+                "To change it, close this tab, then right-click the file and choose \"Open in Hex editor\".",
+                "Save Failed", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
+        }
+
+        try
+        {
+            bytes = tab.IsHexMode ? (byte[])tab.RawBytes!.Clone()
+                : tab.Kind == C64UFileKind.Prg ? new PrgConverter().ConvertToPrg(text)
+                : Encoding.UTF8.GetBytes(text);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Error saving file: {ex.Message}", "Save File Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            return false;
+        }
+    }
+
+    private async Task SaveC64UTabAsync(EditorTab tab, string path, byte[] contents)
+    {
+        if (ViewModel.C64UFtp is not { } client)
+        {
+            MessageBox.Show(
+                $"Not connected to the C64 Ultimate, so \"{tab.FileName}\" can't be saved. Connect in the C64U Explorer panel, then try again.",
+                "Save Failed", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        try
+        {
+            ViewModel.SetStatus($"Saving \"{tab.FileName}\" to the C64 Ultimate...");
+            var savedVersion = tab.Document.Version;
+            await client.UploadBytesAsync(path, contents);
+
+            // Editing can carry on during the upload, and that hasn't been saved.
+            bool isUnchanged = tab.IsHexMode ? tab.RawBytes.AsSpan().SequenceEqual(contents)
+                : tab.Document.Version.CompareAge(savedVersion) == 0;
+            if (isUnchanged) tab.IsModified = false;
+            ViewModel.SetStatus($"File saved to the C64 Ultimate: {contents.Length:N0} bytes.");
+            ActivateErrorsPanelIfDiagnostics(tab);
+        }
+        catch (Exception ex)
+        {
+            ViewModel.SetStatus($"\"{tab.FileName}\" wasn't saved.", StatusType.Error);
+            MessageBox.Show($"Error saving to the C64 Ultimate: {ex.Message}", "Save File Error",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
     private void FileSaveAs_Click(object sender, RoutedEventArgs e)
     {
         var (filter, defaultExt) = GetSaveFilterFor(ViewModel.ActiveTab);
@@ -343,6 +400,8 @@ public partial class MainWindow
             ViewModel.CurrentFilePath = dialog.FileName;
             if (ViewModel.ActiveTab != null)
             {
+                // From now on it's the copy on this PC, not the file on the C64 Ultimate or in a disk image.
+                ViewModel.ActiveTab.VirtualSourceId = null;
                 ViewModel.ActiveTab.Language = LanguageClassifier.Classify(ViewModel.CurrentFilePath!);
                 ViewModel.ActiveTab.Kind = FileClassifier.Classify(ViewModel.CurrentFilePath!, isFolder: false);
                 ApplyLineTransformersForLanguage(ViewModel.ActiveTab.Language);
@@ -447,10 +506,35 @@ public partial class MainWindow
         return ("Commodore 64 Programs (*.prg)|*.prg|BASIC Source (*.bas)|*.bas|All Files (*.*)|*.*", ".prg");
     }
 
+    // Runs a save that may need the C64 Ultimate and waits for it, for callers such as closing the
+    // window that need the answer before they return. The window still redraws, but takes no input.
+    private bool SaveVirtualTabAndWait(EditorTab tab)
+    {
+        IsEnabled = false;
+        try
+        {
+            var save = SaveVirtualTabAsync(tab);
+            if (!save.IsCompleted)
+            {
+                var frame = new DispatcherFrame();
+                save.ContinueWith(_ => frame.Continue = false, TaskScheduler.Default);
+                Dispatcher.PushFrame(frame);
+            }
+            save.GetAwaiter().GetResult();
+            return !tab.IsModified;
+        }
+        finally
+        {
+            IsEnabled = true;
+        }
+    }
+
     // Saves a tab (possibly not the active one); prompts for path if untitled.
-    // Returns false if the user cancels.
+    // Returns false if the user cancels or it can't be saved.
     private bool SaveTabWithDialog(EditorTab tab)
     {
+        if (tab.VirtualSourceId != null) return SaveVirtualTabAndWait(tab);
+
         if (string.IsNullOrEmpty(tab.FilePath))
         {
             var (filter, defaultExt) = GetSaveFilterFor(tab);
@@ -487,7 +571,15 @@ public partial class MainWindow
         }
         try
         {
-            if (!PrgConverter.ShouldTokenizeOnSave(tab.Language, tab.FilePath))
+            if (tab.IsHexMode)
+            {
+                AtomicFile.WriteAllBytes(tab.FilePath, tab.RawBytes!);
+                tab.IsModified = false;
+                TrackRecentFile(tab.FilePath);
+                RefreshExplorerForSavedFile(tab.FilePath);
+                ViewModel.SetStatus($"File saved: {tab.RawBytes!.Length:N0} bytes.");
+            }
+            else if (!PrgConverter.ShouldTokenizeOnSave(tab.Language, tab.FilePath))
             {
                 AtomicFile.WriteAllText(tab.FilePath, tab.Document.Text, Encoding.UTF8);
                 tab.IsModified = false;

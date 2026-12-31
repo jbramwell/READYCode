@@ -128,4 +128,12 @@ public class FileClassifierTests
     }
 
     #endregion
+
+    [Theory]
+    [InlineData("/USB1/game.d64!INTRO", "/USB1/game.d64", "INTRO")]
+    [InlineData("C:\\wow!\\game.D81!HI!", "C:\\wow!\\game.D81", "HI!")]
+    [InlineData("/USB1/wow!.prg", "/USB1/wow!.prg", null)]
+    [InlineData("/USB1/game.prg", "/USB1/game.prg", null)]
+    public void SplitDiskImagePath_OnlySplitsAtADiskImage(string path, string expectedPath, string? expectedName)
+        => Assert.Equal((expectedPath, expectedName), FileClassifier.SplitDiskImagePath(path));
 }

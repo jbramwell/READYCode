@@ -292,8 +292,6 @@ public partial class MainWindow
 
         using var _ = BeginBusyCursor();
 
-        bool wantsHexMode = forceHex || item.Kind == C64UFileKind.Ml;
-
         // Neither a real C64U FTP file nor a virtual disk-image entry has a local FilePath to
         // dedupe on, so use the FTP path (or, for a virtual entry, the disk image's own path
         // plus the entry's name) as a stable identity instead - re-activate an already-open tab
@@ -301,6 +299,7 @@ public partial class MainWindow
         // newly requested mode instead of silently doing nothing - see OpenFileByPath.
         string sourceId = item.IsVirtual ? $"{item.SourcePath}!{item.Name}" : item.FullPath;
         var existingTab = ViewModel.OpenTabs.FirstOrDefault(t => t.VirtualSourceId == sourceId);
+        bool wantsHexMode = forceHex || item.Kind == C64UFileKind.Ml || existingTab?.Kind == C64UFileKind.Ml;
         if (existingTab != null)
         {
             if (existingTab.IsHexMode == wantsHexMode)
@@ -322,7 +321,11 @@ public partial class MainWindow
             var bytes = item.Content ?? await ViewModel.C64UFtp!.DownloadBytesAsync(item.FullPath);
 
             var tab = existingTab ?? new EditorTab { DisplayName = item.Name, VirtualSourceId = sourceId };
-            FillTab(tab, item.Kind, bytes, wantsHexMode);
+
+            // The tree only knows a .prg by its name. Its contents tell whether it's machine code, which
+            // would be damaged by editing it as BASIC.
+            var kind = item.IsVirtual ? item.Kind : FileClassifier.Classify(item.Name, isFolder: false, () => bytes);
+            FillTab(tab, kind, bytes, wantsHexMode || kind == C64UFileKind.Ml);
 
             if (existingTab == null)
                 ViewModel.OpenTabs.Add(tab);

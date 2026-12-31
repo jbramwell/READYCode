@@ -102,6 +102,8 @@ Right-click a file in either Explorer and choose **Select file for comparison**,
 
 **Save** (Ctrl+S) and **Save As...** (Ctrl+Shift+S) always round-trip through the authentic file format for the type of file you have open: the real tokenized `.prg` binary for BASIC programs, plain PETSCII source text for `.bas` files, or plain assembly text for `.asm`/`.s` files. This is what keeps a saved BASIC program byte-for-byte compatible with what a real C64, or VICE, would produce - `.bas` is never tokenized, whether you're loading it, editing it, or saving it. If you know from the start you want the plain-text `.bas` form rather than a tokenized `.prg`, **File > New > BASIC File** (Ctrl+Shift+N) starts you there directly, instead of creating a `.prg` tab and doing a Save As to `.bas` afterward.
 
+**Save** also works on files you opened from the C64U Explorer or from inside a disk image: it replaces the original. For anything on the C64 Ultimate, you need to be connected.
+
 **File > Export...** and **File > Import...** are a separate, plain-text escape hatch: Export writes the active document out as a `.txt` file, and Import reads a `.txt` file into a new tab. Use these when you need a plain-text copy of your source, for example to share it somewhere that does not understand `.prg` files, rather than the authentic binary format.
 
 ## Printing

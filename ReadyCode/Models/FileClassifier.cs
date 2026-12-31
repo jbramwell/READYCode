@@ -72,6 +72,21 @@ public static class FileClassifier
         => Path.GetExtension(name).ToLowerInvariant() is ".d71" or ".d80" or ".d82" or ".g64" or ".g71" or ".dnp";
 
     /// <summary>
+    /// Splits the path of a file inside a disk image, such as "/USB1/game.d64!INTRO", into the image's
+    /// path and the file's name. The name is null if the path isn't inside a disk image: an ordinary
+    /// file can have "!" in its name too.
+    /// </summary>
+    /// <param name="path">The path to split.</param>
+    public static (string Path, string? EntryName) SplitDiskImagePath(string path)
+    {
+        for (int i = path.IndexOf('!'); i >= 0; i = path.IndexOf('!', i + 1))
+        {
+            if (Classify(path[..i], isFolder: false).IsDiskImageKind()) return (path[..i], path[(i + 1)..]);
+        }
+        return (path, null);
+    }
+
+    /// <summary>
     /// Gets whether this kind can be opened for viewing/editing in some form - as text
     /// (Bas/Asm), detokenized BASIC (Prg), or a raw hex byte grid (Ml, and any other
     /// unrecognized file, since hex viewing works for arbitrary bytes). Distinct from a file
