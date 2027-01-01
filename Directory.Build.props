@@ -11,7 +11,7 @@
        requires it to be 0, so bump the Build part for each Store submission. The release
        workflow also checks that a pushed vX.Y.Z tag matches this value. -->
   <PropertyGroup>
-    <ReadyCodeVersion>2.5.0</ReadyCodeVersion>
+    <ReadyCodeVersion>2.6.0</ReadyCodeVersion>
   </PropertyGroup>
 
   <!-- Code style: reports the .editorconfig rules set to "warning" (e.g. IDE0005, unused usings)

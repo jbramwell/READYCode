@@ -1,5 +1,61 @@
 # Change Log
 
+## [v2.6.0] - 2026-12-31
+
+### New Features
+
+- **Source Control (Git)** - VS Code-style Git support, using your installed [Git for Windows](https://git-scm.com/download/win). See the [Source Control guide](docs/source-control.md) for details
+  - A Source Control panel (`Ctrl+Shift+G`) for staging, discarding, committing, amending and stashing changes and resolving merge conflicts. Diffs of tokenized `.prg` files show readable BASIC
+  - Fetch, pull, push and sync, with a Cancel button, optional auto fetch, a choice of how pulls combine changes, and Publish Branch for a branch that isn't on a remote yet
+  - A branch picker in the status bar, and commands to create, rename, merge and delete branches
+  - A commit graph that shows each commit's files and what changed in them
+  - Clone Repository, Local Repositories, Initialize Repository and Manage Remotes
+  - A GitHub submenu for opening the repository, a file, pull requests or issues, copying permalinks and creating pull requests
+  - Changed files are colored in the Explorer, and changed lines are marked beside the text in the editor
+- **Copy/paste and drag-and-drop between the Explorer, C64U and Windows** - copy files and whole folders between the Explorer panel, the C64U panel and Windows File Explorer. A progress window shows how far along the copy is, with a Cancel button, and READYCode asks whether to replace or skip files that already exist
+- **Copy files into and out of disk images** - paste or drag files onto a `.d64` or `.d81` to add them, and copy or drag files out of one to a folder, Windows or another disk image. **Assemble and Add...** on a disk image's right-click menu adds an assembly file as a ready-to-run program
+- **Save back to the C64 Ultimate** - files opened from the C64U panel are now saved straight back to the device
+- **64tass-compatible assembly syntax** - many sources written for 64tass now assemble in READYCode:
+  - `.include` for splitting a program into several files, with errors and Go to Definition working across all of them
+  - `.binary` for embedding sprites, fonts, music and other data
+  - Calculations anywhere a number is expected, such as `lda #WIDTH*2` or `.word table+(3*2)`, and `<` and `>` on any of them for the low and high byte
+  - Anonymous labels (`+` and `-`), and local labels such as `_loop` that each routine can reuse
+  - Conditional assembly with `.if`, `.elsif`, `.else` and `.endif`, and default definitions with `.weak`
+  - `.fill`, `.null` and `format()`, and labels and constants in `.byte` data
+  - More than one `* =`, for placing code and data at different addresses
+  - Labels in column 1 without a colon, and address size overrides in 64tass (`@w`, `@b`) and ca65 (`a:`, `z:`) style
+- **Customizable keyboard shortcuts** - change the shortcut for any menu command in **Settings > Keyboard Shortcuts**, and keep different sets as named profiles
+- **Full Screen mode** - **View > Full Screen**, or `Alt+Shift+Enter`
+- **Go to Next / Previous Breakpoint** - `Ctrl+F8` and `Ctrl+Shift+F8`, also in the Edit menu
+- **Recent folders** - **File > Open Recent** now lists folders as well as files, along with Reopen Closed Editor and Clear Recently Opened
+
+### Improvements
+
+- Switching between assembly tabs is much faster
+- The PETSCII Reference panel now shows all 256 codes in both character sets, with a tooltip showing which C64 keys type each one
+- Open tabs now reload when their file is changed by another program, asking first if you have unsaved edits
+- Markdown files (`.md`) now open as plain text instead of being treated as BASIC
+- The Variables and Symbols panel has moved to the right side bar (`Ctrl+Alt+V`)
+- The Settings window can now be resized, and opens with `Ctrl+,`
+- Adding a file to a disk image that already has one with the same name now asks before replacing it, instead of adding a second entry
+- Assembly source added to a disk image is now stored as text you can open and edit there. It was previously assembled first, which **Assemble and Add...** now does
+- Dropping a `.prg` file from Windows onto the Explorer panel now copies it into that folder. Dropping it on the editor still opens it
+- The assembler now warns about unused three-letter labels written without a colon, which are often mistyped instructions (e.g. `RST` for `RTS`)
+
+### Bug Fixes
+
+- Fixed a file edited in the Hex Editor being overwritten with an empty program when you closed its tab and chose to save it. Saving with `Ctrl+S` wasn't affected
+- Fixed `Ctrl+S` doing nothing, with no message, for a file opened from the C64U panel
+- Fixed closing a changed C64U or disk image file asking where to save it on your PC, instead of saving it back where it came from
+- Fixed Save As on a C64U or disk image file leaving later saves going to the original instead of the new copy
+- Fixed text files inside a disk image being converted to BASIC when saved
+- Fixed machine-language `.prg` files on the C64 Ultimate opening as BASIC instead of in the Hex Editor
+- Fixed Reopen Closed Editor (`Ctrl+Shift+T`) bringing back C64U and disk image files as "Untitled", and Hex Editor tabs empty
+- Fixed an assembly program with its own BASIC line being started with `SYS` instead of `RUN`
+- Fixed words inside `DATA` statements being converted to BASIC keywords
+- Fixed Prettify changing the text of `REM` comments
+- Fixed the `Ctrl+K, U` (Close Saved) and `Ctrl+K, W` (Close All) shortcuts not working
+
 ## [v2.5.0] - 2026-09-14
 
 ### New Features

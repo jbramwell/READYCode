@@ -263,7 +263,7 @@ For a repository on github.com, **Git > GitHub** opens GitHub's pages for it in 
 | Manage Remotes... | Lists, adds, edits, fetches from and removes remotes. See [Remotes](#remotes) |
 | Settings... | Opens Preferences > Source Control |
 
-READYCode doesn't switch or create branches, or list older stashes, yet. Use Git from a terminal for those. **Open in Terminal** opens one in the right folder. READYCode notices the changes Git makes and updates the panel.
+For anything else, use Git from a terminal. **Open in Terminal** opens one in the right folder. READYCode notices the changes Git makes and updates the panel.
 
 ## Changes in the editor
 
