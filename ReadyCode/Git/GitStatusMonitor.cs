@@ -16,7 +16,7 @@ public sealed class GitStatusMonitor : IDisposable
     #region Private Fields
 
     private readonly TimeSpan _debounce;
-    private readonly Timer _timer;
+    private readonly ITimer _timer;
     private readonly List<FileSystemWatcher> _watchers = [];
     private string? _gitDirectory;
     private bool _disposed;
@@ -29,10 +29,12 @@ public sealed class GitStatusMonitor : IDisposable
     /// Initializes a new instance of the <see cref="GitStatusMonitor"/> class.
     /// </summary>
     /// <param name="debounce">How long things must be quiet before <see cref="RefreshRequested"/> is raised.</param>
-    public GitStatusMonitor(TimeSpan debounce)
+    /// <param name="timeProvider">The clock to use, or null for the system clock. Tests pass their own.</param>
+    public GitStatusMonitor(TimeSpan debounce, TimeProvider? timeProvider = null)
     {
         _debounce = debounce;
-        _timer    = new Timer(_ => RefreshRequested?.Invoke(this, EventArgs.Empty));
+        _timer    = (timeProvider ?? TimeProvider.System).CreateTimer(
+            _ => RefreshRequested?.Invoke(this, EventArgs.Empty), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
     }
 
     #endregion

@@ -20,47 +20,55 @@ public class GitStatusMonitorTests
     #region Public Methods
 
     [Fact]
-    public async Task Trigger_Burst_RaisesOneRefresh()
+    public void Trigger_Burst_RaisesOneRefresh()
     {
-        using var monitor = new GitStatusMonitor(TimeSpan.FromMilliseconds(150));
+        var clock = new ManualClock();
+        using var monitor = new GitStatusMonitor(TimeSpan.FromMilliseconds(150), clock);
         int count = 0;
-        monitor.RefreshRequested += (_, _) => Interlocked.Increment(ref count);
+        monitor.RefreshRequested += (_, _) => count++;
 
         for (int i = 0; i < 10; i++)
         {
             monitor.Trigger();
-            await Task.Delay(20);
+            clock.Advance(149);
         }
-        await Task.Delay(600);
+        Assert.Equal(0, count);
 
-        Assert.Equal(1, Volatile.Read(ref count));
+        clock.Advance(1);
+        Assert.Equal(1, count);
+
+        clock.Advance(1000);
+        Assert.Equal(1, count);
     }
 
     [Fact]
-    public async Task Trigger_AfterQuietPeriod_RaisesAgain()
+    public void Trigger_AfterQuietPeriod_RaisesAgain()
     {
-        using var monitor = new GitStatusMonitor(TimeSpan.FromMilliseconds(50));
+        var clock = new ManualClock();
+        using var monitor = new GitStatusMonitor(TimeSpan.FromMilliseconds(50), clock);
         int count = 0;
-        monitor.RefreshRequested += (_, _) => Interlocked.Increment(ref count);
+        monitor.RefreshRequested += (_, _) => count++;
 
         monitor.Trigger();
-        await Task.Delay(400);
+        clock.Advance(50);
         monitor.Trigger();
-        await Task.Delay(400);
+        clock.Advance(50);
 
-        Assert.Equal(2, Volatile.Read(ref count));
+        Assert.Equal(2, count);
     }
 
     [Fact]
-    public async Task Trigger_AfterDispose_DoesNothing()
+    public void Trigger_AfterDispose_DoesNothing()
     {
-        var monitor = new GitStatusMonitor(TimeSpan.FromMilliseconds(20));
+        var clock = new ManualClock();
+        var monitor = new GitStatusMonitor(TimeSpan.FromMilliseconds(20), clock);
         int count = 0;
-        monitor.RefreshRequested += (_, _) => Interlocked.Increment(ref count);
+        monitor.RefreshRequested += (_, _) => count++;
+        monitor.Trigger();
         monitor.Dispose();
 
         monitor.Trigger();
-        await Task.Delay(200);
+        clock.Advance(200);
 
         Assert.Equal(0, count);
     }
@@ -141,6 +149,52 @@ public class GitStatusMonitorTests
     #region Private Methods
 
     private static string InGitDir(string relative) => Path.Combine(GitDir, relative.Replace('/', Path.DirectorySeparatorChar));
+
+    #endregion
+
+    #region Private Classes
+
+    /// <summary>
+    /// A clock that only moves when told to, so a slow machine can't change a test's result.
+    /// Supports the one single-shot timer that <see cref="GitStatusMonitor"/> creates.
+    /// </summary>
+    private sealed class ManualClock : TimeProvider, ITimer
+    {
+        private TimerCallback? _callback;
+        private object? _state;
+        private TimeSpan _now;
+        private TimeSpan? _due;
+
+        public void Advance(int milliseconds)
+        {
+            _now += TimeSpan.FromMilliseconds(milliseconds);
+            if (_due == null || _due > _now) return;
+            _due = null;
+            _callback?.Invoke(_state);
+        }
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            _callback = callback;
+            _state    = state;
+            Change(dueTime, period);
+            return this;
+        }
+
+        public bool Change(TimeSpan dueTime, TimeSpan period)
+        {
+            _due = dueTime == Timeout.InfiniteTimeSpan ? null : _now + dueTime;
+            return true;
+        }
+
+        public void Dispose() => _due = null;
+
+        public ValueTask DisposeAsync()
+        {
+            Dispose();
+            return ValueTask.CompletedTask;
+        }
+    }
 
     #endregion
 }
